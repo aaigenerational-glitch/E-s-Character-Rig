@@ -6413,6 +6413,28 @@ def _rehome_vote_stable(lab_vals, fams, groups):
     return groups[top]["members"] == fams
 
 
+def _paired_structural_drop_refused(name, share, view_names):
+    """True when a sided structural part must not verdict-drop.
+
+    Cycle 5394 fresh John split: leg-r's dominant colour voted
+    garment (skirt fragments + sock fused into the leg), so the
+    structural dominant-drop deleted the whole leg-r (3,663 px;
+    1,771 skin px re-homed into leg-l, which then held both
+    lower legs) and QA 'improved' 15 -> 10 by losing a limb.
+    A sided part whose pair is present and whose claimed-family
+    share is real (>= 15%; leg-r voted ~48% leg, the measured
+    not-footwear-at-all case voted 0.3%) is a contaminated limb,
+    not a wrong part: refuse the drop, keep the section, and
+    let foreign-cluster carves clean it. Dropping it can only
+    fuse the pair and hide the defect from QA.
+    """
+    if share is None or share < 0.15:
+        return False
+    for side, pair in (("-l", "-r"), ("-r", "-l")):
+        if name.endswith(side):
+            return name[:-2] + pair in view_names
+    return False
+
 def _post_qa_hair_carve(out_dir, manifest):
     """Carve QA-flagged foreign clusters out of the WRITTEN hair
     layers, after the first QA pass, with QA's own groups -- then
@@ -6700,6 +6722,7 @@ def _post_qa_hair_carve(out_dir, manifest):
     drop_leftover = {}
     drop_rode = {}
     for name in sorted(view):
+        _structural = False
         if name.lower().startswith("hair strand"):
             _verdict = _hair_layer_verdict
         elif name in ("arm-l", "arm-r", "neck"):
@@ -6747,6 +6770,7 @@ def _post_qa_hair_carve(out_dir, manifest):
             _fam = _qa_family(name)
             if _fam is None or _fam in ("hair", "skin"):
                 continue
+            _structural = True
             _verdict = (lambda _lb, _mk, _gp, _f=_fam:
                         _dominant_family_verdict(_lb, _mk, _gp, _f))
         alpha, rgb = view[name]
@@ -6756,6 +6780,14 @@ def _post_qa_hair_carve(out_dir, manifest):
         _keep, _dg, _share = _verdict(
             _lab(rgb), alpha, groups)
         if _keep:
+            continue
+        if _structural and _paired_structural_drop_refused(
+                name, _share, view):
+            # Contaminated paired limb (cycle 5394 leg-r):
+            # never delete one side of a pair that still votes
+            # substantially as itself -- that fuses the pair
+            # and games QA. Record the refusal honestly.
+            drop_refused[name] = total
             continue
         # Every other layer's mask: a pixel any of them claims
         # stays covered when this strand goes, so it needs no
@@ -11826,6 +11858,37 @@ def _complete_face_plate(mask, face_box, fg, max_added_ratio=3.0):
     if not (box & mask).any():
         return mask.copy(), np.zeros(mask.shape, dtype=bool)
     added = box & fg & ~mask
+    # Head-shape profile (John 2026-12-24: the blank plate must
+    # resemble the character's head; cycle 5394 fresh crop: the
+    # completed plate was a pink rectangular slab, full box
+    # width to the chin row).  Added px only -- existing plate
+    # px are never removed -- are constrained to a crown/jaw
+    # profile around the box centre, scaled by the box itself
+    # (mirrors head_plate_silhouette's jaw taper): top 15%
+    # rounds in from 75% half-width, bottom 25% tapers to 35%
+    # at the chin.  Front-view gate: a plate whose centroid is
+    # offset >20% of box width from the box centre (side view)
+    # keeps the unprofiled completion -- a symmetric taper
+    # would cut the nose/back-of-head side.
+    _ys, _xs = np.nonzero(mask)
+    _box_cx = (x1 + x2 - 1) / 2.0
+    if abs(float(_xs.mean()) - _box_cx) <= 0.20 * (x2 - x1):
+        _profile = np.zeros(mask.shape, dtype=bool)
+        _half = (x2 - x1) / 2.0
+        for _y in range(y1, y2):
+            _t = (_y - y1) / max(y2 - y1 - 1, 1)
+            if _t < 0.15:
+                _f = 0.75 + 0.25 * (_t / 0.15)
+            elif _t > 0.75:
+                _f = 1.0 - 0.65 * ((_t - 0.75) / 0.25)
+            else:
+                _f = 1.0
+            _hw = _half * _f
+            _xa = max(x1, int(np.ceil(_box_cx - _hw)))
+            _xb = min(x2 - 1, int(np.floor(_box_cx + _hw)))
+            if _xb >= _xa:
+                _profile[_y, _xa:_xb + 1] = True
+        added = added & _profile
     if not added.any():
         return mask.copy(), np.zeros(mask.shape, dtype=bool)
     if int(added.sum()) > max_added_ratio * int(mask.sum()):
@@ -14693,6 +14756,8 @@ _BASE_Z = {
                 "inpainted": (250, 260, 255)},
     "nose": 290, "mouth": 300, "blush": (310, 320, 315),
     "headwear": 330, "handwear": (340, 350, 345), "hands": 360,
+    # weapon under the gripping hand, over arm/topwear
+    "weapon": (352, 354, 353),
     "sleeve": 81, "collar": 81, "bodice": 81, "bottomwear": 81,
     "belt": 82, "glasses": 325,
 }
@@ -18682,21 +18747,24 @@ def split_image(input_path, out_dir, remove_bg=True, cut_hair=True,
                     _flat = _median_rgb(vis_mask)
                 if _flat is None:
                     _flat = np.array([128, 128, 128], dtype=np.uint8)
-                out = img.copy()
-                out[hole] = _flat
+                # Flat fill + verdict-11 re-ink finish (cycle
+                # 5400): this branch used to return with only
+                # near-edge 0.35x darkening, so a line crossing
+                # behind a wide occluder in a mostly-hidden part
+                # stayed broken and ink was never sampled.
+                # flat_primary_finish bridges aligned stubs in
+                # sampled ink, old darkening as fallback.
+                _reink = {"applied": False}
                 try:
-                    _m = (hole.astype(np.uint8)) * 255
-                    _lf = cv2.inpaint(
-                        (line.astype(np.uint8)) * 255, _m, 6,
-                        cv2.INPAINT_TELEA).astype(np.float32) / 255.0
-                    _dist = cv2.distanceTransform(
-                        (~vis_mask).astype(np.uint8), cv2.DIST_L2, 5)
-                    _cont = hole & (_lf > 0.55) & (_dist <= 14)
-                    if _cont.any():
-                        _dark = (out.astype(np.float32) * 0.35).astype(np.uint8)
-                        out[_cont] = _dark[_cont]
-                except Exception:
-                    pass
+                    from .palettefill import flat_primary_finish
+                    out, _reink = flat_primary_finish(
+                        img, hole, vis_mask, img, line, _flat)
+                except Exception as _fp_e:  # noqa: BLE001
+                    warnings.append(
+                        "Flat-primary finish skipped for "
+                        f"{name} ({_fp_e})")
+                    out = img.copy()
+                    out[hole] = _flat
                 if name is not None:
                     # Best-effort record (loop cycle 355): a failure
                     # here must never break the fill itself.
@@ -18704,9 +18772,12 @@ def split_image(input_path, out_dir, remove_bg=True, cut_hair=True,
                         _completion_records[name] = {
                             "vis_px": int(vis_mask.sum()),
                             "hole_px": int(hole.sum()),
-                            "path": "flat-primary",
+                            "path": "flat-primary" + (
+                                "+reink"
+                                if _reink.get("applied") else ""),
                             "flat_rgb": [int(v) for v in _flat],
                             "flat_px": int(hole.sum()),
+                            "reink": _reink,
                         }
                         _completion_holes[name] = hole
                     except Exception as _rec_e:  # noqa: BLE001
@@ -18741,6 +18812,35 @@ def split_image(input_path, out_dir, remove_bg=True, cut_hair=True,
                     soft = cv2.GaussianBlur(out, (0, 0), 4)
                     seam = hole & (dist > 16) & (dist <= 34)
                     out[seam] = soft[seam]
+            # Palette-lock finish (verdict 11, cycle 5397): raw
+            # LaMa/context inpaint in the hole is airbrush smear;
+            # posterise hole px to the part's own visible cel
+            # bands.  Visible px untouched.
+            _plock = {"applied": False}
+            try:
+                from .palettefill import palette_lock_finish
+                out, _plock = palette_lock_finish(
+                    out, hole, vis_mask, img, line)
+            except Exception as _pl_e:  # noqa: BLE001
+                warnings.append(
+                    "Palette-lock finish skipped for "
+                    f"{name} ({_pl_e})")
+            # Re-ink finish (verdict 11 second half, cycle 5398):
+            # palette-lock posterises the hole's dark line
+            # continuation away with the smear; redraw strong
+            # line-map paths in the part's sampled ink colour.
+            # Only after palette-lock applied -- without it the
+            # context fill's own lines are still present.
+            _reink = {"applied": False}
+            if _plock.get("applied"):
+                try:
+                    from .palettefill import reink_finish
+                    out, _reink = reink_finish(
+                        out, hole, vis_mask, img, line)
+                except Exception as _ri_e:  # noqa: BLE001
+                    warnings.append(
+                        "Re-ink finish skipped for "
+                        f"{name} ({_ri_e})")
             if name is not None:
                 # Best-effort record (loop cycle 355) -- see the
                 # flat-primary branch above.
@@ -18748,11 +18848,18 @@ def split_image(input_path, out_dir, remove_bg=True, cut_hair=True,
                     _completion_records[name] = {
                         "vis_px": int(vis_mask.sum()),
                         "hole_px": int(hole.sum()),
-                        "path": "lama" if _via_lama else (
-                            "context+flat" if _flat_px else "context"),
+                        "path": ("lama" if _via_lama else (
+                            "context+flat" if _flat_px
+                            else "context")) + (
+                            "+palette-lock"
+                            if _plock.get("applied") else "") + (
+                            "+reink"
+                            if _reink.get("applied") else ""),
                         "flat_rgb": None if flat_rgb is None else
                         [int(v) for v in flat_rgb],
                         "flat_px": _flat_px,
+                        "palette_lock": _plock,
+                        "reink": _reink,
                     }
                     _completion_holes[name] = hole
                 except Exception as _rec_e:  # noqa: BLE001
@@ -26971,6 +27078,22 @@ def main(argv=None):
     sp.add_argument("--scene", action="store_true",
                     help="scene decomposition: background plate + "
                          "completed prop layer(s) behind the character")
+    sp.add_argument("--keep-weapon", dest="keep_weapon",
+                    action="store_true", default=True,
+                    help="keep held/head weapons as their own "
+                         "weapon-l/r section, rigged to hand/"
+                         "head (default)")
+    sp.add_argument("--remove-weapon", dest="keep_weapon",
+                    action="store_false",
+                    help="remove weapon/prop sections and "
+                         "redraw hands complete (palm+fingers) "
+                         "plus body area the weapon covered")
+    sp.add_argument("--view", choices=["front", "side", "back"],
+                    default=None,
+                    help="character view: front (full face), side "
+                         "(one eye stack, profile plate) or back "
+                         "(zero face features); enforces view "
+                         "rules then auto-rigs with hair physics")
     sp.add_argument("--sheet", action="store_true",
                     help="multi-view character sheet: split every "
                          "figure on the sheet separately")
@@ -27615,7 +27738,84 @@ def main(argv=None):
                     help="also write the report JSON to FILE")
     fp.add_argument("--json", action="store_true",
                     help="print the full report as JSON")
+    fc2 = sub.add_parser("find-characters", help="find every "
+                         "character in an image/manga panel, cut "
+                         "each out transparent, list numbered "
+                         "candidates; --pick N chooses one, "
+                         "--then-split feeds it to split/clean/rig")
+    fc2.add_argument("input")
+    fc2.add_argument("-o", "--out", required=True,
+                     help="candidates output dir")
+    fc2.add_argument("--pose-detector", metavar="MODEL", default=None)
+    fc2.add_argument("--pose-keypoints", metavar="MODEL", default=None)
+    fc2.add_argument("--sam-encoder", metavar="MODEL", default=None)
+    fc2.add_argument("--sam-decoder", metavar="MODEL", default=None)
+    fc2.add_argument("--pick", type=int, default=None,
+                     help="candidate number to choose")
+    fc2.add_argument("--then-split", action="store_true",
+                     help="with --pick: run split --clean-all on "
+                          "the chosen cutout into <out>/split_N")
+    fc2.add_argument("--keep-weapon", dest="keep_weapon",
+                     action="store_true", default=True,
+                     help="include protruding weapons in cutouts "
+                          "(default)")
+    fc2.add_argument("--remove-weapon", dest="keep_weapon",
+                     action="store_false",
+                     help="exclude weapon mass from cutouts; "
+                          "split redraws the hand underneath")
+    fc2.add_argument("--view", choices=["front", "side", "back"],
+                     default=None,
+                     help="view for --then-split pipeline")
+    fc2.add_argument("--json", action="store_true")
+
     args = ap.parse_args(argv)
+
+    if args.cmd == "find-characters":
+        from PIL import Image as _Image
+        from .charfind import find_characters, write_candidates
+        try:
+            _img = _Image.open(args.input)
+            _cands, _notes = find_characters(
+                _img, detector_path=args.pose_detector,
+                keypoint_path=args.pose_keypoints,
+                sam_encoder=args.sam_encoder,
+                sam_decoder=args.sam_decoder,
+                keep_weapon=args.keep_weapon)
+            _doc = write_candidates(_img, _cands, args.out, _notes)
+        except (OSError, ValueError) as e:
+            print(f"find-characters: {e}")
+            return 2
+        if args.json:
+            print(json.dumps(_doc, indent=1))
+        else:
+            for _r in _doc["characters"]:
+                print(f"{_r['index']}: box={_r['box']} "
+                      f"score={_r['score']} px={_r['mask_px']} "
+                      f"{_r['source']} -> {_r['cutout']}")
+            for _n in _doc["notes"]:
+                print(f"note: {_n}")
+        if args.pick is not None:
+            _sel = [r for r in _doc["characters"]
+                    if r["index"] == args.pick]
+            if not _sel:
+                print(f"find-characters: no candidate "
+                      f"{args.pick} (found "
+                      f"{len(_doc['characters'])})")
+                return 2
+            _chosen = os.path.join(args.out, _sel[0]["cutout"])
+            print(json.dumps({"picked": args.pick,
+                              "cutout": _chosen}, indent=1))
+            if args.then_split:
+                return main(["split", _chosen, "-o",
+                             os.path.join(
+                                 args.out,
+                                 "split_%d" % args.pick),
+                             "--clean-all",
+                             "--keep-weapon" if args.keep_weapon
+                             else "--remove-weapon"]
+                            + (["--view", args.view]
+                               if args.view else []))
+        return 0 if _doc["characters"] else 1
     if args.cmd == "split":
         palette = None
         if args.palette:
@@ -27695,6 +27895,15 @@ def main(argv=None):
         else:
             manifest = split_image(args.input, args.out, scene=args.scene,
                                    **common)
+        if not args.sheet:
+            from .weapon import apply_weapon_stage
+            apply_weapon_stage(args.out, keep=args.keep_weapon)
+            if args.view:
+                from .viewpipe import apply_view
+                _vr = apply_view(args.out, args.view, auto_rig=True)
+                print(json.dumps({"view_pipeline": _vr}, indent=1))
+            with open(os.path.join(args.out, "manifest.json")) as _f:
+                manifest = json.load(_f)
         # "split": true is the success marker the AE panel/host
         # verify (loop cycle 5167): manifest.json existing proves
         # nothing, because re-splitting into a folder that already
