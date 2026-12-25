@@ -862,6 +862,23 @@ def palette_lock_finish(out, hole, vis_mask, source,
     wins over ambiguous smear, exact-colour evidence still wins
     over proximity.  ``spatial_changed_px`` counts hole px whose
     band the proximity term changed vs colour-only.
+    Thick-panel continuation (cycle 5428): the capped linear
+    score still failed when a whole panel/shadow block sat
+    behind the occluder -- red panel rows 70+ of a 160px part,
+    40px hole, lit-like smear: panel centre AND 5px from the
+    panel edge filled lit (proximity cap 64 colour units vs
+    smear colour gap ~180), stepping hard at both edges; the
+    flat branch (5409) already continues bands by pure nearest
+    visible band.  Score is now in px: uncapped (hole-size)
+    distance to the band's nearest visible px plus a SATURATING
+    colour term, 60*(1-exp(-dist/40)), scaled by colour
+    confidence exp(-nearest_band_dist/10): inpaint colour only
+    counts as evidence when it actually matches a cel band
+    (exact-colour hole still outranks proximity, 5408 control);
+    smear between bands is no evidence and geometry decides, so
+    a lit-like smear cannot erase a panel/shadow block the hole
+    px geometrically sits inside, and the panel boundary crosses
+    the hole near its true line instead of ~45px late.
     Ink is not a cel band (cycle 5410): bands were sampled
     from ALL visible px, so on an outline-heavy part the ink
     px assigned to the shadow band and dragged its centre
@@ -903,8 +920,11 @@ def palette_lock_finish(out, hole, vis_mask, source,
     hole_px = out[hole].astype(np.float64)
     penalty = None
     if len(bands) > 1:
+        hy, hx = np.nonzero(hole)
+        cap = float(max(hy.max() - hy.min(),
+                        hx.max() - hx.min(), 1))
         penalty = _band_proximity_penalty(
-            hole, vis_band, source, centres)
+            hole, vis_band, source, centres, cap=cap, weight=1.0)
     snapped = np.empty_like(hole_px)
     shift = np.empty(len(hole_px), dtype=np.float64)
     spatial_changed = 0
@@ -914,7 +934,12 @@ def palette_lock_finish(out, hole, vis_mask, source,
                     .sum(axis=2))
         idx = d.argmin(axis=1)
         if penalty is not None:
-            scored = (d + penalty[i:i + 20000]).argmin(axis=1)
+            conf = np.exp(-d.min(axis=1, keepdims=True)
+                          / BAND_COLOUR_CONF_TAU)
+            colour = BAND_COLOUR_WEIGHT * conf * (
+                1.0 - np.exp(-d / BAND_COLOUR_TAU))
+            scored = (colour
+                      + penalty[i:i + 20000]).argmin(axis=1)
             spatial_changed += int((scored != idx).sum())
             idx = scored
         snapped[i:i + 20000] = centres[idx]
@@ -943,10 +968,19 @@ def palette_lock_finish(out, hole, vis_mask, source,
 # centre, and exact-colour inpaint evidence outranks proximity.
 BAND_PROX_WEIGHT = 2.0
 BAND_PROX_CAP_PX = 32.0
+# Saturating colour evidence (cycle 5428): palette-lock score
+# is px-to-band + BAND_COLOUR_WEIGHT*(1-exp(-colour_dist/TAU)).
+# Exact colour contributes 0 and wins; a far smear colour caps
+# at 60px-equivalent instead of ~200, so geometric panel
+# continuation wins over lit-like smear.
+BAND_COLOUR_WEIGHT = 60.0
+BAND_COLOUR_TAU = 40.0
+BAND_COLOUR_CONF_TAU = 10.0
 
 
 def _band_proximity_penalty(hole, vis_mask, source, centres,
-                            cap=BAND_PROX_CAP_PX):
+                            cap=BAND_PROX_CAP_PX,
+                            weight=BAND_PROX_WEIGHT):
     """(n_hole_px, n_bands) proximity penalty, hole px in
     np.nonzero(hole) order.  Visible px are labelled by nearest
     band centre; each band's distance field is an EDT cropped
@@ -980,7 +1014,7 @@ def _band_proximity_penalty(hole, vis_mask, source, centres,
             d = dist[hy - y0, hx - x0]
         else:
             d = np.full(len(hy), cap)
-        penalty[:, b] = BAND_PROX_WEIGHT * np.minimum(d, cap)
+        penalty[:, b] = weight * np.minimum(d, cap)
     return penalty
 
 
