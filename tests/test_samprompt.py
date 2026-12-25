@@ -485,6 +485,69 @@ def test_apply_moves_sock_strip_from_footwear(tmp_path):
     assert by["footwear-l"]["pixels"] == 525  # shoe only
 
 
+def test_apply_creates_hosiery_from_sock_fused_in_footwear(tmp_path):
+    import json
+    import os
+
+    from PIL import Image
+
+    from amvcharsplit.samprompt import apply_sam_prompted
+    d, source, _ = _leg_result_dir(tmp_path)
+    # John cycle 5428 shape: leg-r is shin only (3px sock
+    # px), the whole navy sock is fused into footwear-r
+    # above the brown shoe, hosiery-r missing, hosiery-l
+    # is the pair colour reference.  Hosiery creation
+    # searched only the leg and the sock strip only ran
+    # when hosiery already existed, so the sock stayed
+    # fused with the shoe.
+    source[340:430, 95:120] = (240, 200, 170)
+    source[430:460, 95:120] = (30, 40, 90)
+    source[460:501, 95:120] = (120, 70, 50)
+    leg = np.zeros((501, 160, 4), dtype=np.uint8)
+    leg[340:430, 95:120, :3] = source[340:430, 95:120]
+    leg[340:430, 95:120, 3] = 255
+    Image.fromarray(leg).save(
+        os.path.join(d, "layers/L004_leg-r.png"))
+    foot = np.zeros((501, 160, 4), dtype=np.uint8)
+    foot[430:501, 95:120, :3] = source[430:501, 95:120]
+    foot[430:501, 95:120, 3] = 255
+    Image.fromarray(foot).save(
+        os.path.join(d, "layers/L005_footwear-r.png"))
+    m = json.load(open(os.path.join(d, "manifest.json")))
+    m["layers"].append(
+        {"id": "L004", "name": "leg-r",
+         "file": "layers/L004_leg-r.png", "kind": "cutout",
+         "z": 50, "parent": None, "bbox": [95, 340, 120, 430],
+         "pixels": 2250, "in_composite": True})
+    m["layers"].append(
+        {"id": "L005", "name": "footwear-r",
+         "file": "layers/L005_footwear-r.png",
+         "kind": "cutout", "z": 70, "parent": "leg-r",
+         "bbox": [95, 430, 120, 501], "pixels": 1775,
+         "in_composite": True})
+    m["composite_order"] += ["leg-r", "footwear-r"]
+    json.dump(m, open(os.path.join(d, "manifest.json"), "w"))
+    mask = np.zeros((501, 160), dtype=bool)
+    mask[340:460, 95:120] = True
+    out = apply_sam_prompted(
+        d, source,
+        {"anchors": {"hip-l": (107.0, 240.0),
+                     "knee-l": (107.0, 340.0),
+                     "ankle-l": (107.0, 460.0)}},
+        pieces={"leg-l": _piece(mask)})  # pose-l = image-right
+    assert out["applied"]
+    assert [r["name"] for r in out["created"]] == ["hosiery-r"]
+    assert out["created"][0]["pixels"] == 750
+    assert out["created"][0]["parent"] == "leg-r"
+    assert out["created"][0]["claimed_by"] == \
+        {"footwear-r": 750}
+    m = json.load(open(os.path.join(d, "manifest.json")))
+    by = {r["name"]: r for r in m["layers"]}
+    assert by["leg-r"]["pixels"] == 2250       # shin untouched
+    assert by["footwear-r"]["pixels"] == 1025  # shoe only
+    assert by["hosiery-l"]["pixels"] == 750    # pair untouched
+
+
 # --- B2 hands arbitration (verdict 10, cycle 5393) ---
 
 def _hands_result_dir(tmp_path):

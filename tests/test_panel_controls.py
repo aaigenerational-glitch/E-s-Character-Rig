@@ -69,9 +69,68 @@ def test_host_setter_refuses_half_apply():
     assert "has no '" in body
 
 
+def test_host_resolver_autofinds_backend_and_python():
+    host = _read(HOST)
+    for needle in ("function csResolveBackend", "function csFixPaths",
+                   "function csToolDirCandidates",
+                   "function csPythonCandidates",
+                   "function csProbePython", "function csPyCmd",
+                   "/../backend", "/../../backend",
+                   "/AMVCharSplit", "/E-s-Character-Rig",
+                   "com.amvcharsplit.panel/backend",
+                   "Library/Application Support/Adobe/CEP/extensions",
+                   "APPDATA", "amvcharsplit/__main__.py",
+                   '"py -3"', "Programs/Python/Python",
+                   "/opt/homebrew/bin/python3",
+                   "/usr/local/bin/python3",
+                   "CS_PY_OK", "CS_IMPORT_OK", "CS_DEPS_OK",
+                   "Fix paths", "pip install"):
+        assert needle in host, needle
+    # every backend entry point goes through the resolver
+    for fn in ("csGenerate", "csFindCharacters", "csCombine",
+               "csRestore"):
+        body = host.split("function %s(" % fn, 1)[1]
+        assert "csRunBackend" in body.split("function cs", 1)[0], fn
+    assert host.count("csRunBackend(") >= 5  # def + 4 callers
+    # the old bare "check the folder" error is gone
+    assert "Check the AMVCharSplit" not in host
+    assert 'return "OK:" + r.toolDir + "|" + r.python' in host
+
+
+def test_client_fix_paths_settings_and_defaults():
+    html = _read(os.path.join(CLIENT, "index.html"))
+    assert 'id="fixPaths"' in html
+    assert 'id="fixPathsStatus"' in html
+    assert "Fix paths" in html
+    # blank = auto; the broken ~/AMVCharSplit + python3 defaults are gone
+    assert 'id="toolDir" value=""' in html
+    assert "~/AMVCharSplit" not in html
+    assert 'id="py" value="python3"' not in html
+    js = _read(os.path.join(CLIENT, "main.js"))
+    for needle in ("csFixPaths", "settings.json", "SystemPath.EXTENSION",
+                   "cep.fs.readFile", "cep.fs.writeFile", "loadSettings",
+                   "saveSettings", "fixPaths", "isWin", "py -3"):
+        assert needle in js, needle
+    # auto-fix on load when fields look default/broken
+    assert "dirBroken" in js and "pyBroken" in js
+
+
+def test_scriptui_panel_defaults_and_error_text():
+    panel = _read(os.path.join(ROOT, "AE", "AMVCharSplit_Panel.jsx"))
+    assert "com.amvcharsplit.panel" in panel
+    assert "backend" in panel
+    assert '"py -3"' in panel
+    assert "Fix paths" in panel
+    assert "pip install" in panel
+    assert "check the AMVCharSplit folder" not in panel
+
+
 if __name__ == "__main__":
     test_tab_order_includes_animate()
     test_panel_presets_match_rig()
     test_panel_control_names_exist_in_rig()
     test_host_setter_refuses_half_apply()
-    print("test_panel_controls: 4 passed")
+    test_host_resolver_autofinds_backend_and_python()
+    test_client_fix_paths_settings_and_defaults()
+    test_scriptui_panel_defaults_and_error_text()
+    print("test_panel_controls: 7 passed")

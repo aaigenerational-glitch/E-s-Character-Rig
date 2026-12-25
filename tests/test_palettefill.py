@@ -1211,11 +1211,13 @@ def test_band_bridge_past_minor_share_cliff():
     assert tuple(locked[104, 175]) == (200, 30, 40)
 
     # control: thick shadow block never bridges as a stripe
+    # bar; since cycle 5428 its centre continues as shadow by
+    # band geometry (was lit under the capped proximity score)
     src = np.full((320, 320, 3), (220, 210, 200), np.uint8)
     src[272:, :] = (120, 100, 90)           # 15%, 48px contact
     locked, info = run(src)
     assert info["minor_bridges"] == 0
-    assert tuple(locked[296, 160]) == (220, 210, 200)
+    assert tuple(locked[296, 160]) == (120, 100, 90)
 
 
 def test_band_bridge_share_and_dominance_do_not_disqualify():
@@ -1258,3 +1260,39 @@ def test_band_bridge_share_and_dominance_do_not_disqualify():
     assert info["minor_bridges"] >= 1
     assert tuple(locked[30, 160]) == (200, 30, 40)
     assert tuple(locked[50, 160]) == (220, 210, 200)
+
+def test_thick_panel_continues_behind_occluder():
+    """Cycle 5428 (5424 remainder): a thick panel/shadow block
+    behind the occluder filled lit even 5px from its own edge
+    -- capped proximity (64 colour units) vs lit-like smear
+    colour gap ~180.  Score is now px-to-band plus a saturating
+    colour term scaled by colour confidence (inpaint colour is
+    evidence only when it matches a cel band), so geometry
+    continues the panel and its boundary crosses the hole near
+    the true line; exact-colour evidence still wins (5408)."""
+    import numpy as np
+    from amvcharsplit.palettefill import palette_lock_finish
+
+    def run(src):
+        vis = np.ones(src.shape[:2], bool)
+        hole = np.zeros(src.shape[:2], bool)
+        hole[:, 140:180] = True
+        vis &= ~hole
+        out = src.copy()
+        out[hole] = (215, 190, 170)          # lit-like smear
+        locked, info = palette_lock_finish(out, hole, vis, src)
+        assert (locked[vis] == out[vis]).all()
+        return locked, info
+
+    src = np.full((160, 320, 3), (220, 210, 200), np.uint8)
+    src[70:, :] = (200, 30, 40)              # panel, dominant
+    src[28:32, :] = (200, 30, 40)            # stripe
+    locked, info = run(src)
+    assert tuple(locked[120, 160]) == (200, 30, 40)   # centre
+    assert tuple(locked[120, 145]) == (200, 30, 40)   # near edge
+    assert tuple(locked[50, 160]) == (220, 210, 200)  # lit area
+    assert tuple(locked[30, 160]) == (200, 30, 40)    # stripe
+    boundary = min(y for y in range(40, 160)
+                   if tuple(locked[y, 160]) == (200, 30, 40))
+    assert boundary <= 80                    # true line y=70
+    assert info["spatial_changed_px"] > 0
