@@ -116,7 +116,7 @@ def _components(mask):
 
 
 def clean_mask(mask, box, anchors=(), other_boxes=(),
-               bubble_boxes=(), min_frac=0.002):
+               bubble_boxes=(), min_frac=0.002, segments=()):
     """Keep mask components belonging to this candidate.
 
     A component survives when it touches the anchor skeleton
@@ -139,6 +139,14 @@ def clean_mask(mask, box, anchors=(), other_boxes=(),
         zone = np.zeros((H, W), dtype=np.uint8)
         for x, y in anchors:
             cv2.circle(zone, (int(x), int(y)), r, 1, -1)
+        # skeleton segments, not just joint discs: hands and
+        # clothing ride the limb/torso lines between anchors;
+        # joint-only zones dropped forearm/hand fragments and
+        # kept slabs that happened to cover a joint (John
+        # 2026-12-25 hands/clothing/outside-debris)
+        for a, b in segments:
+            cv2.line(zone, (int(a[0]), int(a[1])),
+                     (int(b[0]), int(b[1])), 1, max(3, r))
         anchor_zone = zone.astype(bool)
     largest = 1 + int(np.argmax(stats[1:, 4])) if n > 1 else 0
     keep = np.zeros_like(mask)
@@ -161,7 +169,10 @@ def clean_mask(mask, box, anchors=(), other_boxes=(),
         if anchors:
             in_box = box[0] <= cx <= box[2] and \
                 box[1] <= cy <= box[3]
-            if touches or (area >= 0.25 * total and in_box):
+            # a big component that never touches the skeleton
+            # is outside debris (ground/building slab, neighbour)
+            # even inside the box -- size alone no longer keeps it
+            if touches:
                 keep |= lab == i
             else:
                 dropped += area
@@ -179,6 +190,92 @@ def clean_mask(mask, box, anchors=(), other_boxes=(),
     if not keep.any() and largest:
         keep = lab == largest
         dropped = total - int(keep.sum())
+    return keep, dropped
+
+
+def skeleton_segments(named):
+    """Bone pairs from named pose anchors (for clean_mask)."""
+    pairs = [("nose", "shoulder-l"), ("nose", "shoulder-r"),
+             ("shoulder-l", "shoulder-r"),
+             ("shoulder-l", "elbow-l"), ("elbow-l", "wrist-l"),
+             ("shoulder-r", "elbow-r"), ("elbow-r", "wrist-r"),
+             ("shoulder-l", "hip-l"), ("shoulder-r", "hip-r"),
+             ("hip-l", "hip-r"), ("hip-l", "knee-l"),
+             ("knee-l", "ankle-l"), ("hip-r", "knee-r"),
+             ("knee-r", "ankle-r")]
+    return [(tuple(named[a]), tuple(named[b]))
+            for a, b in pairs if a in named and b in named]
+
+
+def purge_outside_debris(mask, box, anchors_named=None,
+                         keep_mask=None):
+    """Drop outside-of-character mass from a cutout mask.
+
+    John 2026-12-25: pieces left outside the character must be
+    removed -- bg slabs, splatter, ground, neighbour fragments.
+    A component survives when it touches the pose skeleton, is
+    part of keep_mask (rescued weapon), or is a substantial
+    in-box mass (hair/clothing detached by the matte).  Specks
+    and detached border slabs go.  Returns (mask, dropped_px).
+    """
+    import cv2
+    import numpy as np
+    mask = np.asarray(mask, dtype=bool)
+    if not mask.any():
+        return mask, 0
+    H, W = mask.shape
+    named = anchors_named or {}
+    zone = np.zeros((H, W), np.uint8)
+    diag = max(1.0, float(np.hypot(box[2] - box[0],
+                                   box[3] - box[1])))
+    r = max(3, int(0.045 * diag))
+    for x, y in named.values():
+        cv2.circle(zone, (int(x), int(y)), r, 1, -1)
+    for a, b in skeleton_segments(named):
+        cv2.line(zone, (int(a[0]), int(a[1])),
+                 (int(b[0]), int(b[1])), 1, max(3, r))
+    zone = zone.astype(bool)
+    total = int(mask.sum())
+    n, lab, stats, cent = _components(mask)
+    keep = np.zeros_like(mask)
+    dropped = 0
+    for i in range(1, n):
+        x, y, w, h, area = [int(v) for v in stats[i]]
+        comp = lab == i
+        cx, cy = cent[i]
+        in_box = box[0] <= cx <= box[2] and box[1] <= cy <= box[3]
+        border = x <= 1 or y <= 1 or x + w >= W - 1 or y + h >= H - 1
+        if keep_mask is not None and (comp & keep_mask).any():
+            keep |= comp
+        elif named and (comp & zone).any():
+            keep |= comp
+        elif area < max(24, 0.0006 * total):
+            dropped += area            # speck / splatter
+        elif border and not in_box:
+            dropped += area            # scenery slab
+        elif not named and in_box:
+            keep |= comp               # no skeleton: in-box mass
+        elif in_box and area >= 0.02 * total and not border:
+            keep |= comp               # detached hair/clothing
+        else:
+            dropped += area
+    if not keep.any():
+        return mask, 0
+    # fused slab trim: ground/building mass fused to the body
+    # is one component, so component rules cannot see it.
+    # Character px (hair/clothing) sit near the skeleton;
+    # px far from every bone and not rescued weapon are
+    # outside the character.
+    if named:
+        dist = cv2.distanceTransform(
+            (~zone).astype(np.uint8), cv2.DIST_L2, 5)
+        far = keep & (dist > 0.34 * diag)
+        if keep_mask is not None:
+            far &= ~keep_mask
+        # never trim a majority: wrong skeleton, keep mask
+        if far.any() and far.sum() < 0.4 * keep.sum():
+            dropped += int(far.sum())
+            keep = keep & ~far
     return keep, dropped
 
 
@@ -707,9 +804,12 @@ def find_characters(img, detector_path=None, keypoint_path=None,
             zone[int(pbox[1]):int(pbox[3]),
                  int(pbox[0]):int(pbox[2])] = True
             mask &= zone
-        mask, dropped = clean_mask(mask, box, anchors=anchors,
-                                   other_boxes=others,
-                                   bubble_boxes=excl_bubbles)
+        named_pre = (people[idx].get("anchors", {})
+                     if idx < len(people) else {})
+        mask, dropped = clean_mask(
+            mask, box, anchors=anchors, other_boxes=others,
+            bubble_boxes=excl_bubbles,
+            segments=skeleton_segments(named_pre))
         # white-on-white: restore ink-enclosed interiors the
         # matte guard / SAM ate (shirt, face, white hair)
         mask, white_filled, _kept = ink_enclosed_fill(
@@ -727,6 +827,25 @@ def find_characters(img, detector_path=None, keypoint_path=None,
         weapon_px = int(rescued.sum() - mask.sum())
         if keep_weapon:
             mask = rescued
+        # weapon/prop preservation (John 2026-12-25): rescue
+        # protruding held/head weapons into the cutout when
+        # keeping; when removing, record them and leave them
+        # out (split stage redraws the hand/body underneath)
+        named_anchors = (people[idx].get("anchors", {})
+                         if idx < len(people) else {})
+        rescued, weapon_recs = weapon_rescue(
+            img, mask, box, anchors_named=named_anchors,
+            other_boxes=others, bubble_boxes=excl_bubbles)
+        weapon_px = int(rescued.sum() - mask.sum())
+        weapon_only = rescued & ~mask
+        if keep_weapon:
+            mask = rescued
+        # outside-of-character purge (slabs/splatter/neighbour
+        # fragments); rescued weapon mass is protected
+        mask, outside_dropped = purge_outside_debris(
+            mask, box, anchors_named=named_anchors,
+            keep_mask=weapon_only if keep_weapon else None)
+        dropped += outside_dropped
         if alpha_mask is not None:
             import cv2
             zone_a = cv2.dilate(alpha_mask.astype(np.uint8),
@@ -745,6 +864,9 @@ def find_characters(img, detector_path=None, keypoint_path=None,
             "source": how,
             "dropped_px": int(dropped),
             "white_filled_px": int(white_filled),
+            "weapon_px": int(weapon_px),
+            "weapon_candidates": weapon_recs,
+            "keep_weapon": bool(keep_weapon),
             "weapon_px": int(weapon_px),
             "weapon_candidates": weapon_recs,
             "keep_weapon": bool(keep_weapon),
@@ -812,6 +934,9 @@ def write_candidates(img, candidates, out_dir, notes=()):
             "source": cand["source"],
             "dropped_px": cand["dropped_px"],
             "white_filled_px": cand.get("white_filled_px", 0),
+            "weapon_px": cand.get("weapon_px", 0),
+            "weapon_candidates": cand.get("weapon_candidates", []),
+            "keep_weapon": cand.get("keep_weapon", True),
             "weapon_px": cand.get("weapon_px", 0),
             "weapon_candidates": cand.get("weapon_candidates", []),
             "keep_weapon": cand.get("keep_weapon", True),

@@ -151,9 +151,11 @@
   <details>
     <summary>Advanced</summary>
     <div class="row">
-      <div><label>AMVCharSplit install folder</label><input type="text" id="toolDir" value="~/AMVCharSplit"></div>
-      <div><label>Python</label><input type="text" id="py" value="python3"></div>
+      <div><label>Backend folder (blank = auto)</label><input type="text" id="toolDir" value="" placeholder="auto: bundled backend"></div>
+      <div><label>Python (blank = auto)</label><input type="text" id="py" value="" placeholder="auto"></div>
     </div>
+    <button id="fixPaths" class="secondary">Fix paths (find backend + Python)</button>
+    <div id="pathsInfo" class="foot">Paths auto-detect on open; Fix paths re-checks and saves them.</div>
     <div class="row">
       <div><label>Underlap (px)</label><input type="number" id="underlap" value="6" min="0" max="30"></div>
       <div><label>Line sensitivity</label><input type="number" id="lineSens" value="1.0" min="0.4" max="2.5" step="0.1"></div>
@@ -190,7 +192,10 @@
     <button id="checkUpdate" class="secondary">Check for updates</button>
   </div>
   <div id="updateInfo" class="foot"></div>
-  <div id="status">Runs your local AMVCharSplit install; AE pauses while splitting (about 1–2 min).</div>
+  <div class="btnrow">
+    <button id="fixPathsStatus" class="secondary">Fix paths</button>
+  </div>
+  <div id="status">Runs the bundled local backend; AE pauses while splitting (about 1–2 min). If a path error appears, click Fix paths.</div>
   <div class="foot">Layers are in After Effects. Click a layer to preview it here and select it in After Effects.</div>
 
   <script src="./CSInterface.js"></script>

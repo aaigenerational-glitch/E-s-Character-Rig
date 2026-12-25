@@ -21,14 +21,331 @@ function csQuoteCmd(cmd) {
     return '"' + cmd + '"';
 }
 
-function csShell(toolDir, py, moduleArgs) {
-    var inner;
-    if ($.os.indexOf("Windows") !== -1) {
-        inner = 'cmd /c "cd /d "' + toolDir + '" && "' + py + '" ' +
-                moduleArgs + '"';
-        return inner;
+function csIsWin() { return $.os.indexOf("Windows") !== -1; }
+
+function csTrim(s) {
+    return String(s === null || s === undefined ? "" : s)
+        .replace(/^\s+|\s+$/g, "");
+}
+
+function csHomeDir() {
+    var h = "";
+    try { h = $.getenv(csIsWin() ? "USERPROFILE" : "HOME") || ""; }
+    catch (eEnv) { h = ""; }
+    if (!h) {
+        try { h = new Folder("~").fsName; } catch (eHome) { h = "~"; }
     }
-    return 'cd "' + toolDir + '" && "' + py + '" ' + moduleArgs;
+    return String(h).replace(/\\/g, "/").replace(/\/+$/, "");
+}
+
+/* Expand a leading ~ and resolve ./ ../ segments textually, so a
+   candidate built from $.fileName (host/../../backend) compares and
+   displays as the real folder. Backslashes become slashes; ExtendScript
+   File/Folder and cmd /d both accept them on Windows. */
+function csNormPath(p) {
+    p = csTrim(p).replace(/\\/g, "/");
+    if (p === "~") { p = csHomeDir(); }
+    else if (p.indexOf("~/") === 0) { p = csHomeDir() + p.slice(1); }
+    var prefix = "";
+    var rest = p;
+    var m = p.match(/^([A-Za-z]:)(\/.*)?$/);
+    if (m) { prefix = m[1]; rest = m[2] || "/"; }
+    else if (p.charAt(0) === "/") { prefix = ""; rest = p; }
+    var parts = rest.split("/"), out = [], i, seg;
+    for (i = 0; i < parts.length; i++) {
+        seg = parts[i];
+        if (!seg || seg === ".") { continue; }
+        if (seg === "..") {
+            if (out.length && out[out.length - 1] !== "..") { out.pop(); }
+            else if (!prefix && p.charAt(0) !== "/") { out.push(".."); }
+        } else { out.push(seg); }
+    }
+    var joined = out.join("/");
+    if (prefix) { return prefix + "/" + joined; }
+    if (p.charAt(0) === "/") { return "/" + joined; }
+    return joined || ".";
+}
+
+function csBackendValid(dir) {
+    if (!dir) { return false; }
+    try {
+        return new File(csNormPath(dir) +
+                        "/amvcharsplit/__main__.py").exists;
+    } catch (e) { return false; }
+}
+
+function csHostDir() {
+    try {
+        var f = new File($.fileName);
+        if (f && f.parent) { return csNormPath(f.parent.fsName); }
+    } catch (e) { /* fall through to the CEP-folder candidates */ }
+    return "";
+}
+
+function csPushUnique(list, value) {
+    if (!value) { return; }
+    for (var i = 0; i < list.length; i++) {
+        if (list[i] === value) { return; }
+    }
+    list.push(value);
+}
+
+/* Every folder that might hold the Python backend, best first: what
+   the panel fields say, the backend/ folder the installer bundles
+   inside this extension, the dev-checkout root above AE/cep-extension,
+   the old hand-cloned homes, and the per-user CEP install folder.
+   A candidate counts only if amvcharsplit/__main__.py is inside it. */
+function csToolDirCandidates(given) {
+    var list = [], home = csHomeDir(), host = csHostDir();
+    given = csTrim(given);
+    if (given) {
+        csPushUnique(list, csNormPath(given));
+        csPushUnique(list, csNormPath(given + "/backend"));
+        if (/\/amvcharsplit$/.test(csNormPath(given))) {
+            csPushUnique(list, csNormPath(given + "/.."));
+        }
+    }
+    if (host) {
+        csPushUnique(list, csNormPath(host + "/../backend"));
+        csPushUnique(list, csNormPath(host + "/../../backend"));
+        csPushUnique(list, csNormPath(host + "/../../../"));
+    }
+    csPushUnique(list, csNormPath(home + "/AMVCharSplit"));
+    csPushUnique(list, csNormPath(home + "/E-s-Character-Rig"));
+    if (csIsWin()) {
+        var appData = "";
+        try { appData = $.getenv("APPDATA") || ""; } catch (e) {}
+        if (!appData) { appData = home + "/AppData/Roaming"; }
+        csPushUnique(list, csNormPath(appData +
+            "/Adobe/CEP/extensions/com.amvcharsplit.panel/backend"));
+    } else {
+        csPushUnique(list, csNormPath(home +
+            "/Library/Application Support/Adobe/CEP/extensions/" +
+            "com.amvcharsplit.panel/backend"));
+    }
+    return list;
+}
+
+/* Python commands to try, best first. On Windows the old panel
+   default "python3" is usually the Microsoft Store stub (or nothing),
+   so it is tried last, after the py launcher and real install paths. */
+function csPythonCandidates(given) {
+    var list = [], i, v;
+    given = csTrim(given);
+    if (csIsWin()) {
+        if (given && given.toLowerCase() !== "python3") {
+            csPushUnique(list, given);
+        }
+        csPushUnique(list, "py -3");
+        csPushUnique(list, "py");
+        csPushUnique(list, "python");
+        var bases = [], envNames = ["LOCALAPPDATA", "ProgramFiles",
+                                    "ProgramFiles(x86)"];
+        for (i = 0; i < envNames.length; i++) {
+            var val = "";
+            try { val = $.getenv(envNames[i]) || ""; } catch (e) {}
+            if (val) { bases.push(String(val).replace(/\\/g, "/")); }
+        }
+        var versions = ["314", "313", "312", "311", "310", "39"];
+        for (i = 0; i < bases.length; i++) {
+            for (v = 0; v < versions.length; v++) {
+                var cand = bases[i] + (i === 0 ? "/Programs/Python/Python"
+                                               : "/Python") +
+                           versions[v] + "/python.exe";
+                if (new File(cand).exists) { csPushUnique(list, cand); }
+            }
+        }
+        for (v = 0; v < versions.length; v++) {
+            var rootCand = "C:/Python" + versions[v] + "/python.exe";
+            if (new File(rootCand).exists) {
+                csPushUnique(list, rootCand);
+            }
+        }
+        csPushUnique(list, "python3");
+    } else {
+        if (given) { csPushUnique(list, given); }
+        csPushUnique(list, "python3");
+        var macPaths = ["/opt/homebrew/bin/python3",
+                        "/usr/local/bin/python3", "/usr/bin/python3"];
+        for (i = 0; i < macPaths.length; i++) {
+            if (new File(macPaths[i]).exists) {
+                csPushUnique(list, macPaths[i]);
+            }
+        }
+        csPushUnique(list, "python");
+    }
+    return list;
+}
+
+/* Quote a Python command for the shell. "py -3" is a launcher plus
+   an argument, not a path with a space; a real path with spaces
+   (C:/Program Files/Python312/python.exe) is quoted whole. */
+function csPyCmd(py) {
+    py = csTrim(py);
+    var sp = py.indexOf(" ");
+    if (sp !== -1 && !new File(py).exists) {
+        var exe = py.slice(0, sp), rest = csTrim(py.slice(sp + 1));
+        if (exe.indexOf("/") === -1 && exe.indexOf("\\") === -1 &&
+                rest.charAt(0) === "-") {
+            return '"' + exe + '" ' + rest;
+        }
+    }
+    return '"' + py + '"';
+}
+
+function csShell(toolDir, py, moduleArgs) {
+    toolDir = csNormPath(toolDir);
+    if (csIsWin()) {
+        return 'cmd /c "cd /d "' + toolDir + '" && ' + csPyCmd(py) +
+               ' ' + moduleArgs + '"';
+    }
+    return 'cd "' + toolDir + '" && ' + csPyCmd(py) + ' ' + moduleArgs;
+}
+
+/* Probe one Python candidate inside the backend folder: it must run,
+   be 3.9+, import the amvcharsplit package from that folder, and
+   import the core deps (numpy, PIL, cv2) the splitter needs. */
+function csProbePython(py, toolDir) {
+    var probe = {py: py, runs: false, version: "", versionOk: false,
+                 importOk: false, depsOk: false, detail: ""};
+    if ((py.indexOf("/") !== -1 || py.indexOf("\\") !== -1) &&
+            py.indexOf(" ") === -1 && !new File(py).exists) {
+        probe.detail = "file not found";
+        return probe;
+    }
+    var out = "";
+    try {
+        out = String(system.callSystem(csShell(toolDir, py,
+            "-c \"import sys;print('CS_PY_OK %d.%d'" +
+            "%(sys.version_info[0],sys.version_info[1]));" +
+            "import amvcharsplit;print('CS_IMPORT_OK')\"")));
+    } catch (e) { out = String(e); }
+    var m = out.match(/CS_PY_OK (\d+)\.(\d+)/);
+    if (!m) {
+        probe.detail = csTrim(out).slice(-200) || "did not run";
+        return probe;
+    }
+    probe.runs = true;
+    probe.version = m[1] + "." + m[2];
+    probe.versionOk = (parseInt(m[1], 10) > 3) ||
+        (parseInt(m[1], 10) === 3 && parseInt(m[2], 10) >= 9);
+    probe.importOk = out.indexOf("CS_IMPORT_OK") !== -1;
+    if (!probe.importOk) {
+        probe.detail = csTrim(out).slice(-200);
+        return probe;
+    }
+    var depOut = "";
+    try {
+        depOut = String(system.callSystem(csShell(toolDir, py,
+            "-c \"import numpy,PIL,cv2;print('CS_DEPS_OK')\"")));
+    } catch (e2) { depOut = String(e2); }
+    probe.depsOk = depOut.indexOf("CS_DEPS_OK") !== -1;
+    if (!probe.depsOk) { probe.detail = csTrim(depOut).slice(-300); }
+    return probe;
+}
+
+var csResolvedCache = {key: "", result: null};
+
+/* Resolve (toolDir, python) to a backend + interpreter that actually
+   work, auto-finding both when the panel fields are blank, stale or
+   the old broken defaults. Returns {ok, toolDir, python, detail} or
+   {ok:false, error} naming exactly what was tried and how to fix it. */
+function csResolveBackend(toolDir, py) {
+    var key = csTrim(toolDir) + "|" + csTrim(py);
+    if (csResolvedCache.key === key && csResolvedCache.result) {
+        return csResolvedCache.result;
+    }
+    var result = csResolveBackendUncached(toolDir, py);
+    csResolvedCache = {key: key, result: result};
+    return result;
+}
+
+function csResolveBackendUncached(toolDir, py) {
+    var fixHint = "click 'Fix paths' in Advanced (QA / Export tab), " +
+        "or reinstall with the installer (it bundles the Python " +
+        "backend into the panel folder), then restart After Effects.";
+    var dirs = csToolDirCandidates(toolDir), foundDir = "", i;
+    for (i = 0; i < dirs.length; i++) {
+        if (csBackendValid(dirs[i])) { foundDir = dirs[i]; break; }
+    }
+    if (!foundDir) {
+        return {ok: false, error:
+            "Python backend not found: no amvcharsplit/__main__.py in " +
+            "any of these folders: " + dirs.join(" ; ") +
+            ". To fix: " + fixHint};
+    }
+    var pys = csPythonCandidates(py), tried = [], best = null;
+    for (i = 0; i < pys.length; i++) {
+        var probe = csProbePython(pys[i], foundDir);
+        tried.push(pys[i] + (probe.runs
+            ? " (Python " + probe.version +
+              (probe.depsOk ? ", deps ok" : ", deps missing") + ")"
+            : " (did not run)"));
+        if (probe.runs && probe.versionOk && probe.importOk &&
+                probe.depsOk) {
+            return {ok: true, toolDir: foundDir, python: pys[i],
+                    detail: "Python " + probe.version +
+                            ", backend + deps OK"};
+        }
+        if (probe.runs && (!best || (probe.versionOk &&
+                probe.importOk && !(best.versionOk && best.importOk)))) {
+            best = probe;
+        }
+    }
+    var req = foundDir + "/requirements.txt";
+    if (!best) {
+        return {ok: false, error:
+            "No working Python found (backend folder is " + foundDir +
+            "). Tried: " + tried.join(" ; ") + ". Install Python " +
+            "3.9 or newer from python.org (tick 'Add python.exe to " +
+            "PATH' / the py launcher on Windows), then run: " +
+            "python -m pip install -r \"" + req + "\" and " + fixHint};
+    }
+    if (!best.versionOk) {
+        return {ok: false, error:
+            "Python is too old: " + best.py + " is Python " +
+            best.version + ", E's Char Rig needs 3.9 or newer " +
+            "(backend folder is " + foundDir + "). Tried: " +
+            tried.join(" ; ") + ". Install a newer Python, then run: " +
+            "python -m pip install -r \"" + req + "\" and " + fixHint};
+    }
+    if (!best.importOk) {
+        return {ok: false, error:
+            "Python " + best.version + " (" + best.py + ") runs but " +
+            "cannot import the backend in " + foundDir + ": " +
+            best.detail + ". " + fixHint};
+    }
+    return {ok: false, error:
+        "Python " + best.version + " (" + best.py + ") and the " +
+        "backend (" + foundDir + ") were found, but the Python " +
+        "packages are missing (numpy / Pillow / opencv): " +
+        best.detail + ". Install them with: " + csPyCmd(best.py) +
+        " -m pip install -r \"" + req + "\", then " + fixHint};
+}
+
+/* args: toolDir|python. Clears the cache and re-resolves from
+   scratch; the client fills the fields + settings.json from OK. */
+function csFixPaths(argsStr) {
+    var a = csSplitArgs(argsStr || "");
+    csResolvedCache = {key: "", result: null};
+    var r = csResolveBackend(a[0] || "", a[1] || "");
+    if (!r.ok) { return "ERROR:" + r.error; }
+    return "OK:" + r.toolDir + "|" + r.python + "|" + r.detail;
+}
+
+function csRunBackend(toolDir, py, moduleArgs, what) {
+    var r = csResolveBackend(toolDir, py);
+    if (!r.ok) { return {error: r.error}; }
+    var res = String(system.callSystem(
+        csShell(r.toolDir, r.python, moduleArgs)));
+    return {res: res, toolDir: r.toolDir, python: r.python,
+            failHint: what + " did not finish (backend " + r.toolDir +
+                ", Python " + r.python + "). If this mentions a " +
+                "missing module, install the packages with: " +
+                csPyCmd(r.python) + " -m pip install -r \"" +
+                r.toolDir +
+                "/requirements.txt\", then click 'Fix paths' in " +
+                "Advanced. Last output: " + csTrim(res).slice(-800)};
 }
 
 function csOutFolder(srcPath) {
@@ -91,7 +408,9 @@ function csGenerate(argsStr) {
     if (a[12] === "front" || a[12] === "side" || a[12] === "back") {
         margs += " --view " + a[12];
     }
-    var res = system.callSystem(csShell(dir, py, margs));
+    var run = csRunBackend(dir, py, margs, "The splitter");
+    if (run.error) { return "ERROR:" + run.error; }
+    var res = run.res;
     /* Loop cycle 5167: a manifest.json in the out folder proves
        nothing -- re-generating a source whose _Parts folder
        already holds a previous split leaves that stale manifest
@@ -100,13 +419,14 @@ function csGenerate(argsStr) {
        The backend prints "split": true only after a completed
        split; require it (same pattern as csRestore). */
     if (res.indexOf('"split": true') === -1) {
-        return "ERROR:The splitter did not finish. Check the AMVCharSplit " +
-               "folder and Python path in Advanced. Last output: " + res;
+        return "ERROR:" + run.failHint;
     }
     var man = new File(out + "/manifest.json");
     if (!man.exists) {
-        return "ERROR:The splitter did not produce a manifest. Check the AMVCharSplit " +
-               "folder and Python path in Advanced. Last output: " + res;
+        return "ERROR:The splitter ran (backend " + run.toolDir +
+               ", Python " + run.python + ") but produced no " +
+               "manifest.json in " + out + ". Last output: " +
+               csTrim(res).slice(-800);
     }
     return "OK:" + out;
 }
@@ -128,10 +448,11 @@ function csFindCharacters(argsStr) {
     if (a[4]) { margs += " --pose-keypoints " + csQuoteCmd(a[4]); }
     if (a[5]) { margs += " --sam-encoder " + csQuoteCmd(a[5]); }
     if (a[6]) { margs += " --sam-decoder " + csQuoteCmd(a[6]); }
-    var res = system.callSystem(csShell(dir, py, margs));
+    var run = csRunBackend(dir, py, margs, "The character finder");
+    if (run.error) { return "ERROR:" + run.error; }
     var doc = new File(out + "/characters.json");
     if (!doc.exists) {
-        return "ERROR:Character finder did not finish. Last output: " + res;
+        return "ERROR:" + run.failHint;
     }
     return "OK:" + out;
 }
@@ -684,7 +1005,9 @@ function csCombine(argsStr) {
     var margs = "-m amvcharsplit combine " + csQuoteCmd(a[0]) +
                 " --parts " + csQuoteCmd(a[1]) +
                 " --name " + csQuoteCmd(a[2]);
-    var res = system.callSystem(csShell(a[3], a[4], margs));
+    var run = csRunBackend(a[3], a[4], margs, "Combine");
+    if (run.error) { return "ERROR:" + run.error; }
+    var res = run.res;
     /* Loop cycle 5167: combine runs on a folder that already
        has a manifest.json, so checking for one could never
        fail -- a refused combine (unknown part, merged name
@@ -692,7 +1015,7 @@ function csCombine(argsStr) {
        and the panel rebuilt the comp from the un-combined
        layers. Require the backend's success marker instead. */
     if (res.indexOf('"combined": true') === -1) {
-        return "ERROR:Combine failed. Last output: " + res;
+        return "ERROR:" + run.failHint;
     }
     return "OK:combined";
 }
@@ -710,9 +1033,10 @@ function csRestore(argsStr) {
     var orig = new File(a[0] + "/manifest_original.json");
     if (!orig.exists) { return "ERROR:No original manifest to restore from."; }
     var margs = "-m amvcharsplit restore " + csQuoteCmd(a[0]);
-    var res = system.callSystem(csShell(a[1], a[2], margs));
-    if (res.indexOf('"restored": true') === -1) {
-        return "ERROR:Restore failed. Last output: " + res;
+    var run = csRunBackend(a[1], a[2], margs, "Restore");
+    if (run.error) { return "ERROR:" + run.error; }
+    if (run.res.indexOf('"restored": true') === -1) {
+        return "ERROR:" + run.failHint;
     }
     return "OK:restored";
 }

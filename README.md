@@ -199,7 +199,7 @@ PYTHONPATH=. python -m pytest -q tests/test_facecascade.py tests/test_browrecove
   tests/test_taxonomy.py tests/test_viewlabel.py  # pytest-only files
 ```
 
-67 test files (synthetic fixtures + stored-output judges), all
+68 test files (synthetic fixtures + stored-output judges), all
 offline. A green suite proves the fixtures, not a real-art split —
 only a fresh split passing strict QA plus per-layer crop inspection
 does that.

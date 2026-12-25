@@ -18,7 +18,112 @@
     function evalHost(expr) {
         return new Promise(function (resolve) { cs.evalScript(expr, resolve); });
     }
-    function q(s) { return '"' + String(s).replace(/"/g, "") + '"'; }
+    /* Escape for an ExtendScript string literal: a Windows path
+       C:\\Users\\... passed raw would lose its backslashes to
+       escape parsing in the host. */
+    function q(s) {
+        return '"' + String(s).replace(/\\/g, "\\\\")
+                               .replace(/"/g, '\\"') + '"';
+    }
+
+    // ---- backend / Python paths --------------------------------------
+    // The installer bundles the Python backend inside this extension
+    // (backend/) and writes settings.json {toolDir, python} beside
+    // it. Blank fields mean auto: the host resolver finds the
+    // bundled backend and a working Python (py launcher first on
+    // Windows, where bare python3 is usually the Store stub).
+    var isWin = /Win/.test(navigator.platform || "") ||
+                /Windows/.test(navigator.userAgent || "");
+    function extPath() {
+        try {
+            if (typeof SystemPath !== "undefined" &&
+                    cs.getSystemPath) {
+                return cs.getSystemPath(SystemPath.EXTENSION) || "";
+            }
+        } catch (e) { /* not running inside CEP */ }
+        return "";
+    }
+    function settingsPath() {
+        var ext = extPath();
+        return ext ? ext.replace(/\/+$/, "") + "/settings.json" : "";
+    }
+    function saveSettings() {
+        var path = settingsPath();
+        if (!path || !window.cep || !window.cep.fs) { return; }
+        try {
+            window.cep.fs.writeFile(path, JSON.stringify(
+                {toolDir: val("toolDir"), python: val("py")}, null, 2));
+        } catch (e) { /* fields still work for this session */ }
+    }
+    function loadSettings() {
+        var path = settingsPath();
+        if (!path || !window.cep || !window.cep.fs) { return false; }
+        try {
+            var res = window.cep.fs.readFile(path);
+            if (!res || res.err || !res.data) { return false; }
+            var cfg = JSON.parse(res.data);
+            if (cfg.toolDir) {
+                document.getElementById("toolDir").value = cfg.toolDir;
+            }
+            if (cfg.python || cfg.py) {
+                document.getElementById("py").value =
+                    cfg.python || cfg.py;
+            }
+            return true;
+        } catch (e) { return false; }
+    }
+    function pathsInfo(t) {
+        var el = document.getElementById("pathsInfo");
+        if (el) { el.textContent = t; }
+    }
+    function fixPaths() {
+        status("Finding the backend folder and Python...");
+        var args = [val("toolDir"), val("py")].join("|");
+        return evalHost("csFixPaths(" + q(args) + ")").then(
+            function (res) {
+                res = String(res || "");
+                if (res.indexOf("OK:") === 0) {
+                    var parts = res.slice(3).split("|");
+                    document.getElementById("toolDir").value = parts[0];
+                    document.getElementById("py").value = parts[1] || "";
+                    saveSettings();
+                    var msg = "Paths OK: backend " + parts[0] +
+                        ", Python " + (parts[1] || "") +
+                        (parts[2] ? " (" + parts.slice(2).join("|") +
+                                    ")" : "") + ".";
+                    pathsInfo(msg);
+                    status(msg);
+                } else {
+                    var err = res.replace(/^ERROR:/, "") ||
+                        "Fix paths failed (no answer from the host).";
+                    pathsInfo(err);
+                    status(err);
+                }
+            });
+    }
+    ["fixPaths", "fixPathsStatus"].forEach(function (id) {
+        var btn = document.getElementById(id);
+        if (btn) { btn.addEventListener("click", fixPaths); }
+    });
+    ["toolDir", "py"].forEach(function (id) {
+        document.getElementById(id).addEventListener(
+            "change", saveSettings);
+    });
+    document.getElementById("py").placeholder =
+        isWin ? "auto (py -3)" : "auto (python3)";
+    loadSettings();
+    (function () {
+        var dir = val("toolDir"), py = val("py");
+        var dirBroken = !dir || dir === "~/AMVCharSplit" ||
+            dir === "C:\\AMVCharSplit" || dir === "C:/AMVCharSplit";
+        var pyBroken = !py || (isWin && py.toLowerCase() === "python3");
+        if (dirBroken || pyBroken) {
+            fixPaths();
+        } else {
+            pathsInfo("Backend " + dir + ", Python " + py +
+                      " (from settings.json). Fix paths re-checks.");
+        }
+    })();
 
     // ---- source picking -------------------------------------------------
     document.getElementById("browse").addEventListener("click", function () {

@@ -39,13 +39,17 @@
         var g1 = pal.add("group");
         g1.orientation = "column";
         g1.alignChildren = ["fill", "top"];
-        g1.add("statictext", undefined, "AMVCharSplit install folder:");
-        var toolDir = g1.add("edittext", undefined,
-            isWin ? "C:\\AMVCharSplit" : "~/AMVCharSplit");
+        g1.add("statictext", undefined, "Backend folder (installer bundles it in the CEP panel):");
+        var bundledBackend = isWin
+            ? (($.getenv("APPDATA") || "") +
+               "\\Adobe\\CEP\\extensions\\com.amvcharsplit.panel\\backend")
+            : "~/Library/Application Support/Adobe/CEP/extensions/" +
+              "com.amvcharsplit.panel/backend";
+        var toolDir = g1.add("edittext", undefined, bundledBackend);
         toolDir.characters = 42;
         var gPy = pal.add("group");
         gPy.add("statictext", undefined, "Python:");
-        var pyCmd = gPy.add("edittext", undefined, isWin ? "py" : "python3");
+        var pyCmd = gPy.add("edittext", undefined, isWin ? "py -3" : "python3");
         pyCmd.characters = 12;
 
         var g2 = pal.add("group");
@@ -100,7 +104,17 @@
         btnGen.onClick = function () {
             if (!srcPath.text) { alert("Pick an image first."); return; }
             var out = outFolder();
-            var run = '"' + pyCmd.text + '" -m amvcharsplit split "' +
+            var pyText = pyCmd.text.replace(/^\s+|\s+$/g, "");
+            var pyRun = (/^[A-Za-z]+ -/.test(pyText) &&
+                         !new File(pyText).exists)
+                ? '"' + pyText.split(" ")[0] + '" ' +
+                  pyText.slice(pyText.indexOf(" ") + 1)
+                : '"' + pyText + '"';
+            var dirText = toolDir.text.replace(/^\s+|\s+$/g, "");
+            if (dirText.indexOf("~/") === 0) {
+                dirText = new Folder("~").fsName + dirText.slice(1);
+            }
+            var run = pyRun + ' -m amvcharsplit split "' +
                       srcPath.text + '" -o "' + out.fsName + '"';
             if (!chkBg.value) run += " --no-remove-bg";
             if (!chkHair.value) run += " --no-cut-hair";
@@ -109,8 +123,8 @@
             if (chkColor.value) run += " --colorize";
             if (ddUp.selection && ddUp.selection.index === 1) run += " --upscale 2";
             var cmd;
-            if (isWin) cmd = 'cmd /c "cd /d "' + toolDir.text + '" && ' + run + '"';
-            else cmd = 'cd "' + toolDir.text + '" && ' + run;
+            if (isWin) cmd = 'cmd /c "cd /d "' + dirText + '" && ' + run + '"';
+            else cmd = 'cd "' + dirText + '" && ' + run;
             status.text = "Splitting... (AE is paused, about 1-2 min)";
             pal.update();
             var res = system.callSystem(cmd);
@@ -122,14 +136,21 @@
                The backend prints "split": true only after a
                completed split; require it. */
             if (res.indexOf('"split": true') === -1) {
-                status.text = "Split did not finish - check the " +
-                    "AMVCharSplit folder / Python path. Last output: " +
-                    res;
+                status.text = "Split did not finish (backend " +
+                    dirText + ", Python " + pyText + "). Reinstall " +
+                    "with the installer (bundles the backend), or " +
+                    "open the CEP panel and click Fix paths " +
+                    "(Advanced). Missing packages: " + pyRun +
+                    " -m pip install -r \"" + dirText +
+                    "/requirements.txt\". Last output: " + res;
                 return;
             }
             var manifest = new File(out.fsName + "/manifest.json");
             if (!manifest.exists) {
-                status.text = "Finished - manifest.json not found; check the AMVCharSplit folder / Python path.";
+                status.text = "Finished - manifest.json not found in " +
+                    out.fsName + " (backend " + dirText + ", Python " +
+                    pyText + "). Reinstall with the installer or " +
+                    "click Fix paths in the CEP panel (Advanced).";
                 return;
             }
             var built = buildComp(out);
