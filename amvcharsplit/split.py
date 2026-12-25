@@ -27895,7 +27895,13 @@ def main(argv=None):
         else:
             manifest = split_image(args.input, args.out, scene=args.scene,
                                    **common)
-        if not args.sheet:
+        if not args.sheet and os.path.exists(
+                os.path.join(args.out, "manifest.json")):
+            # Weapon/view stages operate on the written
+            # result; with no manifest written there is
+            # nothing for them to judge, and crashing here
+            # (cycle 5426-5428 clean_all CLI failures) masks
+            # the split result the caller already returned.
             from .weapon import apply_weapon_stage
             apply_weapon_stage(args.out, keep=args.keep_weapon)
             if args.view:
