@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E's Char Rig — Cut, Clean, Redraw &amp; Auto-Rig Anime Characters</title>
+<meta name="description" content="E's Char Rig is a local, free After Effects extension and CLI that finds anime characters, cuts them into named layers, cleans and redraws hidden parts, and auto-rigs them with hair physics and wind.">
+<meta name="theme-color" content="#0b0e14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0e14'/%3E%3Ccircle cx='32' cy='20' r='9' fill='%23a06bff'/%3E%3Cpath d='M32 29v14M18 36h28M32 43l-10 14M32 43l10 14' stroke='%234f8cff' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<style>
+  :root{color-scheme:dark;--bg:#0b0e14;--panel:#12161f;--line:#232a38;--text:#e6e9ef;--muted:#aeb6c4;--dim:#7c8494;--violet:#a06bff;--blue:#4f8cff;--pink:#ff6b9d;--teal:#2dd4bf;--amber:#f5b84c}
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.55}
+  a{color:#7aa2ff}
+  .wrap{max-width:1020px;margin:0 auto;padding:0 20px 64px}
+  header{text-align:center;padding:76px 20px 40px;background:radial-gradient(ellipse at 50% -20%,#3b2d6e 0%,var(--bg) 65%)}
+  .badge{display:inline-block;border:1px solid #3a4356;border-radius:999px;padding:4px 14px;font-size:13px;color:var(--muted);margin-bottom:18px}
+  .badge b{color:var(--teal)}
+  header h1{font-size:58px;margin:0;letter-spacing:1px;line-height:1.05}
+  header h1 span{background:linear-gradient(90deg,var(--violet),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+  header p.tag{font-size:20px;color:var(--muted);margin:16px auto 28px;max-width:680px}
+  .btn{display:inline-block;padding:11px 22px;border-radius:8px;margin:4px;background:var(--blue);color:#fff;text-decoration:none;font-weight:600}
+  .btn:hover{background:#3d7bef}
+  .btn.ghost{background:transparent;border:1px solid #3a4356;color:var(--text)}
+  .btn.ghost:hover{border-color:#55627a}
+  nav{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;margin-top:30px;font-size:14.5px}
+  nav a{color:var(--muted);text-decoration:none}
+  nav a:hover{color:var(--text)}
+  h2{margin-top:56px;font-size:27px;border-bottom:1px solid var(--line);padding-bottom:8px}
+  h2 .kicker{display:block;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--violet);margin-bottom:4px}
+  .lede{color:var(--muted);max-width:760px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:14px;margin-top:20px}
+  .tile{border-radius:10px;padding:18px;min-height:122px;border:1px solid var(--line);background:var(--panel)}
+  .tile h3{margin:0 0 6px;font-size:17px}
+  .tile p{margin:0;font-size:13.5px;color:#c6ccd8}
+  .tile .num{display:inline-block;width:26px;height:26px;line-height:26px;text-align:center;border-radius:50%;background:linear-gradient(135deg,var(--violet),var(--blue));color:#fff;font-weight:700;font-size:14px;margin-bottom:10px}
+  .t-front{background:linear-gradient(135deg,#2b2145,#171d2b)}
+  .t-side{background:linear-gradient(135deg,#12303a,#171d2b)}
+  .t-back{background:linear-gradient(135deg,#3a1f33,#171d2b)}
+  .diagram{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 16px 10px;margin-top:20px;text-align:center}
+  .diagram figcaption{color:var(--dim);font-size:13.5px;padding:10px 8px 12px}
+  .diagram svg{max-width:100%;height:auto}
+  table{width:100%;border-collapse:collapse;margin-top:16px;font-size:14.5px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;overflow-x:auto;font-size:13.5px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .note{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--violet);border-radius:8px;padding:14px 18px;margin-top:20px;font-size:14.5px}
+  .note.warn{border-left-color:var(--amber)}
+  .note.good{border-left-color:var(--teal)}
+  .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:20px}
+  ul.tight{margin:8px 0 0;padding-left:20px;color:#c6ccd8;font-size:14.5px}
+  ul.tight li{margin:5px 0}
+  footer{text-align:center;color:var(--dim);font-size:13.5px;margin-top:60px}
+  @media(max-width:600px){header h1{font-size:40px}header p.tag{font-size:17px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="badge">Version <b id="version">0.7.0</b> · local · free · no API keys · nothing uploaded</div>
+  <h1>🦴 <span>E's Char Rig</span></h1>
+  <p class="tag">Find an anime character in any image or manga panel, cut them into named
+     layers, clean and redraw the hidden parts — then auto-rig with hair physics and wind,
+     ready to animate in After Effects.</p>
+  <a class="btn" href="https://github.com/aaigenerational-glitch/E-s-Character-Rig">View on GitHub</a>
+  <a class="btn ghost" href="#install">Install the AE panel</a>
+  <a class="btn ghost" href="#status">Honest status</a>
+  <nav>
+    <a href="#workflow">Workflow</a><a href="#views">Front / Side / Back</a><a href="#finder">Character finder</a>
+    <a href="#pieces">Cut · Clean · Redraw</a><a href="#weapon">Weapon keep / remove</a>
+    <a href="#rig">Auto-rig &amp; hair physics</a><a href="#install">Install &amp; update</a><a href="#cli">CLI</a>
+  </nav>
+</header>
+
+<div class="wrap">
+
+  <h2 id="workflow"><span class="kicker">One click</span>From flat image to rigged character</h2>
+  <p class="lede">Pick a view, press one button. The panel (or the CLI) runs the whole chain:
+     find the character, cut every piece into its own section, clean the edges, redraw what was
+     hidden behind hair, arms and clothing, then build the rig. Every piece keeps its own name —
+     hair and body are never one layer, and nothing ships fused or mixed.</p>
+  <div class="grid">
+    <div class="tile"><span class="num">1</span><h3>Find &amp; pick</h3><p>Characters are detected in sheets, scenes and manga panels and shown as numbered selections. You choose which one to cut, clean and rig.</p></div>
+    <div class="tile"><span class="num">2</span><h3>Cut</h3><p>Back hair, neck, clothing, arms, hands, legs, footwear, a blank face plate, eyewhites, full-circle irises, lashes, brows, nose, mouth and individual front-hair strands.</p></div>
+    <div class="tile"><span class="num">3</span><h3>Clean &amp; redraw</h3><p>Hidden parts are completed as whole shapes — face plate sized to the head, torso under the arms, hair as a closed volume — so pieces move without leaving holes.</p></div>
+    <div class="tile"><span class="num">4</span><h3>Auto-rig</h3><p>Named bone hierarchy, two-bone IK on arms and legs, guided puppet pins, weights, and hair physics with wind. Animate the controllers; the hair follows.</p></div>
+  </div>
+
+  <figure class="diagram">
+    <svg viewBox="0 0 920 300" role="img" aria-label="Diagram: flat character image split into named layers, then rigged with bones">
+      <defs>
+        <linearGradient id="hairG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a06bff"/><stop offset="1" stop-color="#6d3fd4"/></linearGradient>
+        <linearGradient id="coatG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset="1" stop-color="#2b5cb8"/></linearGradient>
+      </defs>
+      <!-- flat source -->
+      <g>
+        <rect x="30" y="30" width="170" height="240" rx="10" fill="#171d2b" stroke="#3a4356"/>
+        <path d="M82 52 q33-26 66 0 l8 74 q-41 16-82 0z" fill="url(#hairG)"/>
+        <ellipse cx="115" cy="86" rx="26" ry="30" fill="#f2d5c4"/>
+        <circle cx="105" cy="86" r="4" fill="#222"/><circle cx="125" cy="86" r="4" fill="#222"/>
+        <path d="M88 118 h54 l12 92 h-78z" fill="url(#coatG)"/>
+        <path d="M88 124 l-26 62 M142 124 l26 62" stroke="#2b5cb8" stroke-width="15" stroke-linecap="round"/>
+        <path d="M100 210 v48 M130 210 v48" stroke="#39415a" stroke-width="15" stroke-linecap="round"/>
+        <text x="115" y="292" fill="#aeb6c4" font-size="14" text-anchor="middle">flat image / panel</text>
+      </g>
+      <text x="232" y="158" fill="#7c8494" font-size="26" text-anchor="middle">→</text>
+      <!-- layer stack -->
+      <g font-size="13" fill="#e6e9ef">
+        <g><rect x="268" y="34" width="196" height="30" rx="6" fill="#2b2145" stroke="#a06bff"/><text x="282" y="54">hair-front strands</text></g>
+        <g><rect x="268" y="70" width="196" height="30" rx="6" fill="#1d2436" stroke="#3a4356"/><text x="282" y="90">eyes · brows · mouth</text></g>
+        <g><rect x="268" y="106" width="196" height="30" rx="6" fill="#1d2436" stroke="#3a4356"/><text x="282" y="126">face plate (blank, redrawn)</text></g>
+        <g><rect x="268" y="142" width="196" height="30" rx="6" fill="#16283f" stroke="#4f8cff"/><text x="282" y="162">topwear · sleeves · hands</text></g>
+        <g><rect x="268" y="178" width="196" height="30" rx="6" fill="#1d2436" stroke="#3a4356"/><text x="282" y="198">legs · hosiery · footwear</text></g>
+        <g><rect x="268" y="214" width="196" height="30" rx="6" fill="#2b2145" stroke="#a06bff"/><text x="282" y="234">hair-back (closed volume)</text></g>
+        <text x="366" y="292" fill="#aeb6c4" font-size="14" text-anchor="middle">named layers, hidden parts redrawn</text>
+      </g>
+      <text x="496" y="158" fill="#7c8494" font-size="26" text-anchor="middle">→</text>
+      <!-- rig -->
+      <g>
+        <rect x="532" y="30" width="170" height="240" rx="10" fill="#171d2b" stroke="#3a4356"/>
+        <path d="M584 52 q33-26 66 0 l8 74 q-41 16-82 0z" fill="url(#hairG)" opacity=".55"/>
+        <ellipse cx="617" cy="86" rx="26" ry="30" fill="#f2d5c4" opacity=".8"/>
+        <path d="M590 118 h54 l12 92 h-78z" fill="url(#coatG)" opacity=".55"/>
+        <g stroke="#2dd4bf" stroke-width="3" stroke-linecap="round">
+          <path d="M617 92 v34 M617 126 v52 M590 132 l-24 52 M644 132 l24 52 M602 178 l-6 74 M632 178 l6 74"/>
+        </g>
+        <g fill="#2dd4bf">
+          <circle cx="617" cy="92" r="5"/><circle cx="617" cy="126" r="5"/><circle cx="617" cy="178" r="5"/>
+          <circle cx="590" cy="132" r="4"/><circle cx="566" cy="184" r="4"/><circle cx="644" cy="132" r="4"/><circle cx="668" cy="184" r="4"/>
+          <circle cx="596" cy="252" r="4"/><circle cx="638" cy="252" r="4"/>
+        </g>
+        <path d="M648 60 q34 10 30 44 M656 44 q44 12 40 58" stroke="#ff6b9d" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="1 7"/>
+        <text x="617" y="292" fill="#aeb6c4" font-size="14" text-anchor="middle">bones · IK · hair physics</text>
+      </g>
+      <text x="734" y="158" fill="#7c8494" font-size="26" text-anchor="middle">→</text>
+      <g font-size="13" fill="#e6e9ef">
+        <rect x="766" y="62" width="130" height="76" rx="10" fill="#12161f" stroke="#2dd4bf"/>
+        <text x="831" y="94" text-anchor="middle" font-size="15" font-weight="700">After Effects</text>
+        <text x="831" y="116" text-anchor="middle" fill="#aeb6c4">comp + controllers</text>
+        <rect x="766" y="162" width="130" height="76" rx="10" fill="#12161f" stroke="#3a4356"/>
+        <text x="831" y="194" text-anchor="middle" font-size="15" font-weight="700">PNG layers</text>
+        <text x="831" y="216" text-anchor="middle" fill="#aeb6c4">manifest + QA report</text>
+      </g>
+    </svg>
+    <figcaption>Schematic only — every real split is judged by its per-layer crops and QA report, never by layer count or recomposition.</figcaption>
+  </figure>
+
+  <h2 id="views"><span class="kicker">View selector</span>Front, side or back — rules per view</h2>
+  <p class="lede">Tell the pipeline which way the character faces and it enforces that view's anatomy
+     before rigging, instead of guessing. In the panel it's a Front / Side / Back selector next to the
+     one-click button; on the CLI it's <code>--view front|side|back</code>.</p>
+  <div class="grid">
+    <div class="tile t-front"><h3>Front</h3><p>Full face stack: blank head-sized face plate, both eye stacks (eyewhites, full-circle irises, lashes), brows, nose, mouth, ears, twin front-hair and back-hair volumes.</p></div>
+    <div class="tile t-side"><h3>Side</h3><p>One eye stack only (the larger wins), profile face plate, single visible arm/leg chain prioritised, hair swept as one profile mass with strand detail.</p></div>
+    <div class="tile t-back"><h3>Back</h3><p>Zero face features — guaranteed. Blank plate under a closed back-hair volume, garment back and coat tails completed, no eyes leaking through.</p></div>
+  </div>
+  <p>Dropped or merged layers for the chosen view are recorded in <code>manifest["view"]</code> and
+     <code>view_report.json</code>, so nothing disappears silently. Multi-view turnaround sheets can also be
+     split per view with <code>--sheet</code>, each labelled side / front / back.</p>
+
+  <h2 id="finder"><span class="kicker">Character finder</span>Panels, cast sheets &amp; scenes</h2>
+  <p class="lede">Drop in a manga panel, a cast sheet or a scene and the finder locates every character,
+     cuts each one out of the background — speech bubbles excluded — and presents numbered selections.
+     Click the one you want; it becomes the source for cut / clean / redraw / rig.</p>
+  <div class="cols">
+    <div class="tile"><h3>How it finds them</h3>
+      <ul class="tight">
+        <li>Person detector + anime pose anchors (shoulders, elbows, wrists, hips, knees, ankles), geometry-gated.</li>
+        <li>Prompted segmentation snapped to the pose skeleton; negative prompts on neighbours and bubble centres.</li>
+        <li>Reading-order numbering — a 4-character front/side cast sheet reads 1–8, each a transparent cutout + thumbnail.</li>
+      </ul></div>
+    <div class="tile"><h3>White-on-white, handled</h3>
+      <ul class="tight">
+        <li>White uniforms, lab coats, bridal gowns, white hair and pale faces on white pages used to vanish.</li>
+        <li>Ink-outline enclosed-region fill restores interiors the outline encloses; bubble interiors and empty page pockets stay out.</li>
+        <li>Measured across a 145-sample corpus; remaining weak spots are named in the status section, not hidden.</li>
+      </ul></div>
+  </div>
+  <pre><code>python -m amvcharsplit find-characters panel.png -o chars --pick 1 --then-split --view side</code></pre>
+
+  <h2 id="pieces"><span class="kicker">Cut · Clean · Redraw</span>Pieces that can actually move</h2>
+  <p class="lede">The standard is the artist's test: hide the occluder and the piece underneath is still whole.
+     A cut-out with a bite taken out of it is a defect, not a layer.</p>
+  <table>
+    <tr><th>Stage</th><th>What happens</th></tr>
+    <tr><td><b>Cut</b></td><td>Pose-anchored, prompted segmentation gives every part its own section: hair front/back, face plate, eye stack, neck, topwear, sleeves, hands, bottomwear, legs, hosiery, footwear, weapon/prop. Outside-character debris — background slabs, splatter, ground, bubbles, neighbours — is purged from every piece.</td></tr>
+    <tr><td><b>Clean</b></td><td>Edges decontaminated, specks and foreign-colour masses removed from garment layers, line art preserved, palette locked to the character's own sampled colours. Black-and-white manga stays B&amp;W by default, with an AI-colour checkbox when you want colour instead.</td></tr>
+    <tr><td><b>Redraw</b></td><td>Occluded regions completed as closed shapes: blank face plate resembling the head's shape and size, neck under the chin and behind the collar, torso under arms and hair, rounded joint caps overlapping into the next segment, lines continued across the hole in the part's own ink.</td></tr>
+    <tr><td><b>QA</b></td><td>Every split ships <code>qa.json</code> — strict per-layer flags plus per-layer bounding-box crops. A split is only called polished when strict QA passes <i>and</i> the crops agree. That has not happened yet; see status.</td></tr>
+  </table>
+
+  <h2 id="weapon"><span class="kicker">Weapons &amp; props</span>Keep it rigged, or remove it and redraw the hands</h2>
+  <div class="cols">
+    <div class="tile"><h3>Keep weapon <span style="color:var(--teal)">(default)</span></h3>
+      <p>Held swords, staffs, guns, scythes — and attached weapons like arm/head chainsaws — are preserved
+         as their own <code>weapon-l / weapon-r / weapon-head</code> section, cleaned of splatter, and rigged
+         to the wrist or head bone with their own null. Protruding weapons are rescued into the finder cutout,
+         never dropped as background.</p></div>
+    <div class="tile"><h3>Remove weapon</h3>
+      <p>The weapon section is dropped and swept from every remaining layer — no blade strips, teeth specks
+         or inpaint slabs left behind — and the hands are redrawn complete where the grip occluded them:
+         palm and tapered fingers in skin sampled at the wrist (never peach cartoon hands on a B&amp;W source),
+         plus whatever body area the weapon covered.</p></div>
+  </div>
+  <p>Panel toggle next to the one-click button, or <code>--keep-weapon</code> / <code>--remove-weapon</code>
+     on <code>split</code> and <code>find-characters --then-split</code>.</p>
+
+  <h2 id="rig"><span class="kicker">Auto-rig</span>Bones, IK, guided pins, hair physics &amp; wind</h2>
+  <div class="grid">
+    <div class="tile"><h3>Named skeleton</h3><p>ROOT → TORSO → NECK → HEAD plus shoulder/elbow/wrist and hip/knee/ankle chains. Every part parented to its bone; limbs named, weights in the manifest.</p></div>
+    <div class="tile"><h3>Two-bone IK</h3><p>Arms and legs driven by CTRL_HAND / CTRL_FOOT nulls with FK/IK toggles on CTRL_MASTER. Keyframe the controllers, not twenty layers.</p></div>
+    <div class="tile"><h3>Guided puppet pins</h3><p>Adobe won't let scripts create puppet pins, so the builder draws PIN_GUIDE markers at the exact joints. Click the pins once, re-run, choose Attach — pins then follow the IK joints by expression.</p></div>
+    <div class="tile"><h3>Hair physics</h3><p>Each strand and hair mass runs a damped-spring expression driven by the head bone: hair lags, waves and settles on its own. Live analytic mode for scrubbing, deterministic baked verlet for final.</p></div>
+    <div class="tile"><h3>Wind</h3><p>Direction, strength and gust, seeded turbulence, Master Amp/Freq/Delay trims, manual override — and presets: Still / Soft / Normal / Windy / Storm.</p></div>
+    <div class="tile"><h3>Panel sections</h3><p>Outside tabs — Cut / Clean-Redraw / Rig / Hair Physics / Animate / QA-Export — with the controls grouped inside, preview and layer stack, B&amp;W colourise checkbox and weapon toggle.</p></div>
+  </div>
+  <pre><code>python -m amvcharsplit rig result_folder   # writes rig.json + PIN_MAP.txt
+# then in After Effects: File &gt; Scripts &gt; Run Script File… &gt; AE/AMVCharSplit_Rig.jsx</code></pre>
+
+  <h2 id="install"><span class="kicker">Installer &amp; updater</span>Into any After Effects, updated from GitHub</h2>
+  <p class="lede">The installer finds your After Effects installs, copies the CEP panel into Adobe's per-user
+     extensions folder (no admin), verifies the manifest, stamps the real version, and — with your OK —
+     enables PlayerDebugMode, because the panel is unsigned. The panel's <b>Check for updates</b> button
+     compares against GitHub; applying an update stays with the installer, which backs up the current
+     panel first and preserves your settings. Rollback restores the newest backup.</p>
+  <div class="cols">
+    <div class="tile"><h3>Windows</h3><p>Double-click <code>installer\Install-ECharRig.bat</code>, or:</p>
+      <pre><code>cd installer
+.\install.ps1           # install
+.\install.ps1 -Update   # latest from GitHub
+.\install.ps1 -Rollback # restore backup</code></pre></div>
+    <div class="tile"><h3>macOS</h3><p>From Terminal:</p>
+      <pre><code>cd installer
+./install.sh            # install
+./install.sh --update   # latest from GitHub
+./install.sh --rollback # restore backup</code></pre></div>
+  </div>
+  <p>Then restart After Effects and open <b>Window &gt; Extensions &gt; AMVCharSplit</b>.
+     Full details: <a href="https://github.com/aaigenerational-glitch/E-s-Character-Rig/blob/main/installer/INSTALL.md">installer/INSTALL.md</a>.
+     Download the code itself from <a href="https://github.com/aaigenerational-glitch/E-s-Character-Rig">GitHub</a>
+     (Code → Download ZIP, or <code>git clone</code>).</p>
+
+  <h2 id="cli"><span class="kicker">Command line</span>The same pipeline, scriptable</h2>
+  <pre><code>git clone https://github.com/aaigenerational-glitch/E-s-Character-Rig.git
+cd E-s-Character-Rig
+pip install -r requirements.txt
+
+# one character, front view, full clean/redraw stack + rig
+python -m amvcharsplit split character.png -o result --clean-all --view front
+
+# manga panel: find everyone, pick #1, split as side view, drop the weapon
+python -m amvcharsplit find-characters panel.png -o chars --pick 1 \
+    --then-split --view side --remove-weapon
+
+# rig an existing split
+python -m amvcharsplit rig result</code></pre>
+  <p>Local and CPU-only: no API keys, nothing uploaded. First run downloads two small MIT models
+     (matte + anime face detector) and caches them; a full split wants roughly 3.2&nbsp;GB of free RAM
+     and minutes of CPU — run one at a time on small machines. Outputs: same-canvas RGBA PNG layers,
+     <code>manifest.json</code>, <code>rig.json</code>, <code>qa.json</code>, contact sheet and previews.</p>
+
+  <h2 id="status"><span class="kicker">Honest status</span>Feature-complete pipeline, pieces not polished yet</h2>
+  <div class="note warn">
+    <b>Read this before judging a result.</b> Version <span class="ver">0.7.0</span> wires the whole
+    front/side/back → find → cut → clean → redraw → auto-rig → hair-physics chain end to end, but
+    <b>no split has passed strict QA yet</b>: the three reference baselines still FAIL
+    (schoolgirl 9 flags, full-body 8, three-pose sheet 37), and pieces are still closer to cut-outs
+    than to the cleaned-and-redrawn reference standard on hard art — white garments can split as one
+    mass, pale outlines leak, weapon-remove hand redraws are schematic, and coat tails are not yet
+    assigned in the rig. The panel, rig, physics and installer are <b>unverified in real After
+    Effects</b> until tested on a machine with AE installed. Judge any output by its
+    <code>qa.json</code> verdict and per-layer crops, never by layer count or recomposition.
+  </div>
+  <div class="note good">
+    <b>What is verified:</b> the finder on a 145-sample corpus (cast sheets, white-on-white, weapons,
+    manga panels), view rules per front/side/back, weapon keep/remove sectioning, installer/updater
+    logic, and the test suite around each stage — all recorded in the repo, defects named alongside
+    the wins. Training and sample iteration continue; the version only earns a polish claim when
+    strict QA passes with crop inspection agreeing.
+  </div>
+
+  <footer>E's Char Rig v<span class="ver">0.7.0</span> · MIT licensed · local, free, open models only ·
+  <a href="https://github.com/aaigenerational-glitch/E-s-Character-Rig">github.com/aaigenerational-glitch/E-s-Character-Rig</a></footer>
+</div>
+
+<script>
+  // Show the live version from the repo when reachable; the static
+  // 0.7.0 above stays as the fallback (file://, offline, rate limit).
+  fetch('https://raw.githubusercontent.com/aaigenerational-glitch/E-s-Character-Rig/main/VERSION')
+    .then(function (r) { return r.ok ? r.text() : null; })
+    .then(function (t) {
+      if (!t) return;
+      var v = t.trim();
+      if (!/^\d+\.\d+\.\d+$/.test(v)) return;
+      document.getElementById('version').textContent = v;
+      document.querySelectorAll('.ver').forEach(function (el) { el.textContent = v; });
+    })
+    .catch(function () { /* keep static fallback */ });
+</script>
+</body>
+</html>
