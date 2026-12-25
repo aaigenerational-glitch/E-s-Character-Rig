@@ -239,7 +239,51 @@ def _session(path):
         path, opts, providers=["CPUExecutionProvider"])
 
 
-def estimate_pose(img, detector_path, keypoint_path):
+def detect_people(img, detector_path, thr=0.324):
+    """deepghs person detector only -> NMS boxes [x0,y0,x1,y1,score].
+
+    Letterbox 640 top-left, thr/NMS per cycle 5383 model card.
+    Character finder uses this without paying for keypoints on
+    every candidate; estimate_pose reuses it so both paths see
+    identical boxes.
+    """
+    import numpy as np
+    from PIL import Image
+    if not hasattr(img, "convert"):
+        img = Image.fromarray(
+            np.asarray(img)[:, :, :3].astype(np.uint8))
+    else:
+        img = img.convert("RGB")
+    det = _session(detector_path)
+    W, H = img.size
+    s = 640 / max(W, H)
+    nw, nh = round(W * s), round(H * s)
+    canvas = Image.new("RGB", (640, 640), (114, 114, 114))
+    canvas.paste(img.resize((nw, nh)), (0, 0))
+    x = np.asarray(canvas, dtype=np.float32).transpose(2, 0, 1)[None] / 255.0
+    out = det.run(None, {det.get_inputs()[0].name: x})[0][0]
+    boxes = []
+    for cx, cy, w, h, sc in out.T:
+        if sc >= thr:
+            boxes.append([(cx - w / 2) / s, (cy - h / 2) / s,
+                          (cx + w / 2) / s, (cy + h / 2) / s,
+                          float(sc)])
+    boxes.sort(key=lambda b: -b[4])
+    keep = []
+    for b in boxes:
+        def iou(a, b):
+            ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+            iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+            inter = ix * iy
+            ua = ((a[2] - a[0]) * (a[3] - a[1])
+                  + (b[2] - b[0]) * (b[3] - b[1]) - inter)
+            return inter / ua if ua else 0
+        if all(iou(b, k) <= 0.7 for k in keep):
+            keep.append(b)
+    return [[round(float(v), 1) for v in b] for b in keep]
+
+
+def estimate_pose(img, detector_path, keypoint_path, thr=0.324):
     """Run detector + RTMPose-x on a PIL RGB image.
 
     Returns a manifest-ready record: people with box, raw
@@ -258,33 +302,9 @@ def estimate_pose(img, detector_path, keypoint_path):
             np.asarray(img)[:, :, :3].astype(np.uint8))
     else:
         img = img.convert("RGB")
-    det = _session(detector_path)
-    kp_sess = _session(keypoint_path)
     W, H = img.size
-    s = 640 / max(W, H)
-    nw, nh = round(W * s), round(H * s)
-    canvas = Image.new("RGB", (640, 640), (114, 114, 114))
-    canvas.paste(img.resize((nw, nh)), (0, 0))
-    x = np.asarray(canvas, dtype=np.float32).transpose(2, 0, 1)[None] / 255.0
-    out = det.run(None, {det.get_inputs()[0].name: x})[0][0]
-    boxes = []
-    for cx, cy, w, h, sc in out.T:
-        if sc >= 0.324:
-            boxes.append([(cx - w / 2) / s, (cy - h / 2) / s,
-                          (cx + w / 2) / s, (cy + h / 2) / s,
-                          float(sc)])
-    boxes.sort(key=lambda b: -b[4])
-    keep = []
-    for b in boxes:
-        def iou(a, b):
-            ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))
-            iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))
-            inter = ix * iy
-            ua = ((a[2] - a[0]) * (a[3] - a[1])
-                  + (b[2] - b[0]) * (b[3] - b[1]) - inter)
-            return inter / ua if ua else 0
-        if all(iou(b, k) <= 0.7 for k in keep):
-            keep.append(b)
+    keep = detect_people(img, detector_path, thr=thr)
+    kp_sess = _session(keypoint_path)
     people = []
     for box in keep:
         x0, y0, x1, y1 = box[:4]
