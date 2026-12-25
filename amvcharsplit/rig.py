@@ -940,6 +940,16 @@ def build_rig(manifest, alpha_of=None):
             # and clasped hands (one un-sided layer on the chest;
             # one wrist would drag the whole pair).
             entry["bone"] = "BONE_TORSO"
+        elif base == "weapon":
+            # weapon-l/r ride the wrist (hand) bone of their
+            # side, own null in AE; unsided weapon is head/
+            # centre mounted (Denji head chainsaw) -> BONE_HEAD
+            if side in ("l", "r") and arm_ch:
+                entry["bone"] = arm_ch["bones"][2]
+            elif side in ("l", "r"):
+                entry["bone"] = "BONE_TORSO"
+            else:
+                entry["bone"] = "BONE_HEAD"
         elif base in ("background", "prop"):
             entry["bone"] = None
         else:
