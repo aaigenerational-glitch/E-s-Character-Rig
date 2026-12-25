@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>E's Char Rig</title>
+<style>
+  body { font-family: "Segoe UI", sans-serif; background: #232323; color: #d7d7d7;
+         font-size: 12px; margin: 10px; }
+  h3 { margin: 2px 0 2px; font-size: 13px; color: #fff; }
+  .sub { color: #8a8a8a; margin-bottom: 6px; }
+  label { display: block; margin-top: 8px; color: #a8a8a8; }
+  label.chk { display: block; color: #d7d7d7; margin-top: 4px; }
+  input[type=text], input[type=number], select { width: 100%; box-sizing: border-box;
+    margin-top: 2px; background: #2f2f2f; color: #eee; border: 1px solid #444; padding: 4px; }
+  .row { display: flex; gap: 6px; }
+  .row > * { flex: 1; }
+  button { width: 100%; margin-top: 8px; padding: 7px; background: #1473e6;
+    color: #fff; border: 0; border-radius: 3px; cursor: pointer; }
+  button.secondary { background: #3a3a3a; }
+  button.big { padding: 11px; font-size: 13px; font-weight: 600; }
+  .btnrow { display: flex; gap: 6px; }
+  .btnrow button { flex: 1; }
+  details { margin-top: 8px; }
+  summary { color: #a8a8a8; cursor: pointer; }
+  #previewWrap { margin-top: 10px; background:
+      repeating-conic-gradient(#3a3a3a 0% 25%, #2c2c2c 0% 50%) 0 0/16px 16px;
+      height: 300px; overflow: hidden; position: relative; border: 1px solid #444; }
+  #previewCtx, #previewImg { position: absolute; left: 50%; top: 50%;
+      width: 300px; height: 300px; object-fit: contain;
+      transform: translate(-50%, -50%); }
+  #previewCtx { opacity: 0.35; }
+  #previewName { margin-top: 4px; color: #fff; min-height: 15px; }
+  #layers { margin-top: 6px; max-height: 220px; overflow-y: auto; border: 1px solid #3a3a3a; }
+  .lrow { display: flex; align-items: center; gap: 6px; padding: 3px 6px; cursor: pointer; }
+  .lrow:hover { background: #2f2f2f; }
+  .lrow.sel { background: #1473e6; color: #fff; }
+  .lrow img { width: 26px; height: 26px; object-fit: contain;
+      background: repeating-conic-gradient(#4a4a4a 0% 25%, #333 0% 50%) 0 0/8px 8px; }
+  .lrow .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lrow .kind { color: #9ecbff; font-size: 10px; }
+  .lrow.sel .kind { color: #dceeff; }
+  .lrow.joined, .lrow.unknown { box-shadow: inset 2px 0 0 #e5484d; }
+  .lrow .join { color: #ff7b72; font-size: 10px; }
+  .lrow.sel .join { color: #ffd7d5; }
+  #status { margin-top: 10px; color: #9ecbff; min-height: 16px; }
+  .foot { color: #8a8a8a; margin-top: 4px; }
+  .tabs { display: flex; gap: 2px; margin: 8px 0 4px; }
+  .tabs .tab { flex: 1; margin-top: 0; padding: 6px 2px; background: #2f2f2f;
+    color: #a8a8a8; font-size: 11px; }
+  .tabs .tab.on { background: #1473e6; color: #fff; }
+</style>
+</head>
+<body>
+  <h3>E's Char Rig</h3>
+  <div class="sub">Cut, clean, redraw, rig — front / side / back characters.</div>
+  <div class="tabs" id="tabs">
+    <button data-tab="cut" class="tab on">Cut</button>
+    <button data-tab="clean" class="tab">Clean / Redraw</button>
+    <button data-tab="rig" class="tab">Rig</button>
+    <button data-tab="physics" class="tab">Hair Physics</button>
+    <button data-tab="qa" class="tab">QA / Export</button>
+  </div>
+  <section data-panel="cut">
+
+  <label>Image to split (blank = selected layer in AE)</label>
+  <div class="row">
+    <div style="flex:3"><input type="text" id="src" placeholder="/path/to/character.png"></div>
+    <div style="flex:1"><button id="browse" class="secondary" style="margin-top:2px">Browse</button></div>
+  </div>
+  <button id="sel" class="secondary">Use selected timeline layer</button>
+
+  <label class="chk"><input type="checkbox" id="removeBg" checked> Remove the background first</label>
+  <label class="chk"><input type="checkbox" id="cutHair" checked> Cut hair strands</label>
+  </section>
+  <section data-panel="clean" hidden>
+  <label class="chk"><input type="checkbox" id="completeHidden" checked> Irises + hidden face parts (full-circle irises, inpainted twins)</label>
+  <label class="chk"><input type="checkbox" id="cleanAll" checked> Clean + redraw hidden parts (full stack: blank face plate, separate features, overdraw under hair/arms)</label>
+  <label class="chk"><input type="checkbox" id="colorize"> AI colorize (B&amp;W sources only)</label>
+
+  <div class="row">
+    <div><label>Upscale first</label>
+      <select id="upscale"><option value="1">None</option><option value="2">2x</option></select></div>
+    <div><label>Memory</label>
+      <select id="memory"><option value="auto">auto</option><option value="low">low</option></select></div>
+  </div>
+
+  <button id="make" class="big">Make Layers</button>
+  </section>
+  <section data-panel="rig" hidden>
+    <div class="sub">Named limbs, null/bone hierarchy, IK arms/legs and guided puppet pins are built into the rigged comp (CTRL_MASTER). Place pins where the guides show; naming, parenting and pin-null wiring are automatic.</div>
+  </section>
+  <section data-panel="physics" hidden>
+    <div class="sub">On CTRL_MASTER in After Effects: Hair Physics, Hair Sway, Hair Stiffness, Idle Sway, Hair Gain Front/Back/Strands, Wind Direction, Wind Strength, Wind Gust, Wind Turbulence, Wind Seed, Master Amp, Master Freq, Master Delay. Hair reacts to head/body movement; wind is a manual vector on top, with Still/Soft/Normal/Windy/Storm presets in rig.json.</div>
+  </section>
+  <section data-panel="qa" hidden>
+
+  <details>
+    <summary>Advanced</summary>
+    <div class="row">
+      <div><label>AMVCharSplit install folder</label><input type="text" id="toolDir" value="~/AMVCharSplit"></div>
+      <div><label>Python</label><input type="text" id="py" value="python3"></div>
+    </div>
+    <div class="row">
+      <div><label>Underlap (px)</label><input type="number" id="underlap" value="6" min="0" max="30"></div>
+      <div><label>Line sensitivity</label><input type="number" id="lineSens" value="1.0" min="0.4" max="2.5" step="0.1"></div>
+    </div>
+    <div class="btnrow">
+      <button id="openEarlier" class="secondary">Open an earlier result…</button>
+      <button id="openFolder" class="secondary">Open results folder</button>
+    </div>
+  </details>
+
+  <div id="previewWrap">
+    <img id="previewCtx" alt="">
+    <img id="previewImg" alt="">
+  </div>
+  <div id="previewName">No layers yet.</div>
+  <div class="row">
+    <label class="chk" style="flex:1"><input type="checkbox" id="zoomPiece"> Zoom to piece</label>
+    <label class="chk" style="flex:1"><input type="checkbox" id="showCtx"> Show context</label>
+  </div>
+
+  <label>LAYERS <span id="layerCount"></span></label>
+  <div id="layers"></div>
+  <div class="btnrow">
+    <button id="btnRestore" class="secondary">Restore</button>
+    <button id="btnCombine" class="secondary">Combine</button>
+    <button id="btnCutHair" class="secondary">Cut hair</button>
+    <button id="btnAll" class="secondary">All</button>
+  </div>
+  <label>Merged layer name (for Combine)</label>
+  <input type="text" id="mergeName" placeholder="Hair strand 04+05">
+
+  </section>
+  <div id="status">Runs your local AMVCharSplit install; AE pauses while splitting (about 1–2 min).</div>
+  <div class="foot">Layers are in After Effects. Click a layer to preview it here and select it in After Effects.</div>
+
+  <script src="./CSInterface.js"></script>
+  <script src="./main.js"></script>
+</body>
+</html>

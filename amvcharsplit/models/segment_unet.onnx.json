@@ -1,0 +1,23 @@
+{
+  "classes": [
+    "bg",
+    "back hair",
+    "neck",
+    "topwear",
+    "arm",
+    "ear",
+    "face",
+    "hair base",
+    "front hair",
+    "eyewhite",
+    "iris",
+    "eyelash",
+    "eyebrow",
+    "nose",
+    "mouth",
+    "leg",
+    "footwear"
+  ],
+  "input_size": 192,
+  "tag": "round4"
+}

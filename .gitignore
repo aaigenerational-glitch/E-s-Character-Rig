@@ -1,0 +1,6 @@
+__pycache__/
+examples/demo_result/
+*.pyc
+training/data/
+training/eval_out/
+training/checkpoints/
