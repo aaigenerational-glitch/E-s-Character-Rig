@@ -734,10 +734,70 @@ def apply_sam_prompted(result_dir, source, gated,
         comp, _ = largest_component(cand)
         px = int(comp.sum())
         if px < _LEG_MIN_PX:
-            summary["withheld"].setdefault(name, {
-                "px": px, "reasons": []})["reasons"].append(
-                f"only {px}px pair-coloured sock px below "
-                "knee in leg section")
+            # Cycle 5429: the whole sock can be fused into
+            # footwear instead of the leg (John 5428 fresh:
+            # leg-r held 3px sock px, footwear-r the whole
+            # dark sock above the brown shoe, hosiery-r
+            # missing).  Creation searched only the leg and
+            # the sock strip below only runs when hosiery
+            # already exists, so sock+shoe stayed one
+            # section.  Search footwear with the sock-strip
+            # evidence (tight colour + hue, knee..ankle+24,
+            # components touching the shin) and create the
+            # hosiery from there; pair reference and skin
+            # separation above still gate it.
+            foot = [n for n in by_name
+                    if _parse(n)["base"] == "footwear"
+                    and _parse(n)["side"] == layer_side
+                    and len(by_name[n]) == 1]
+            planned_from_foot = False
+            if foot:
+                foot_alpha = _plate(foot[0])[:, :, 3] > 10
+                hue = source_rgb[:, :, 0].astype(float) \
+                    - source_rgb[:, :, 2].astype(float)
+                fcand = foot_alpha & (dist <= 40) \
+                    & (np.abs(hue - (ref[0] - ref[2])) <= 20) \
+                    & (rows >= knee[1]) \
+                    & (rows < ankle[1] + 24)
+                # 2px dilation: the ink outline between shin
+                # and sock top leaves only 9px directly
+                # adjacent on John 5428 (30px within 2px),
+                # under the 10px border gate
+                touch = leg_alpha.copy()
+                for _ in range(2):
+                    grown = touch.copy()
+                    grown[1:, :] |= touch[:-1, :]
+                    grown[:-1, :] |= touch[1:, :]
+                    grown[:, 1:] |= touch[:, :-1]
+                    grown[:, :-1] |= touch[:, 1:]
+                    touch = grown
+                kept = np.zeros_like(fcand)
+                for fcomp in components(fcand):
+                    if int((fcomp & touch).sum()) >= 10:
+                        kept |= fcomp
+                fpx = int(kept.sum())
+                if fpx >= _LEG_MIN_PX \
+                        and fpx <= 0.6 * int(foot_alpha.sum()):
+                    hosiery_planned.append(
+                        (name, kept, leg_name,
+                         {"pair_reference": pair[0],
+                          "donor": foot[0],
+                          "pred_iou": piece.get("pred_iou")}))
+                    planned_from_foot = True
+                elif fpx >= _LEG_MIN_PX:
+                    summary["withheld"].setdefault(name, {
+                        "px": fpx, "reasons": []})[
+                        "reasons"].append(
+                        f"sock component {fpx}/"
+                        f"{int(foot_alpha.sum())}px of "
+                        f"{foot[0]} -- sock/shoe colour "
+                        "gate failed")
+                    summary["withheld_px"] += fpx
+            if not planned_from_foot:
+                summary["withheld"].setdefault(name, {
+                    "px": px, "reasons": []})["reasons"].append(
+                    f"only {px}px pair-coloured sock px below "
+                    "knee in leg section")
             continue
         if px > 0.6 * int(leg_alpha.sum()):
             summary["withheld"].setdefault(name, {
@@ -1391,22 +1451,27 @@ def apply_sam_prompted(result_dir, source, gated,
             f"to {receiver}; "
             "skin px untouched")
     for name, mask, leg_name, stats in hosiery_planned:
+        # donor is the leg, or footwear when the whole sock
+        # was fused there (cycle 5429); parent/z stay the
+        # leg's either way
+        donor_name = stats.get("donor") or leg_name
         lrec = by_name[leg_name][0]
-        lplate = _plate(leg_name)
-        clear = mask & (lplate[:, :, 3] > 10)
+        drec = by_name[donor_name][0]
+        dplate = _plate(donor_name)
+        clear = mask & (dplate[:, :, 3] > 10)
         if not clear.any():
             continue
-        lplate[clear] = 0
-        Image.fromarray(lplate).save(
-            os.path.join(result_dir, lrec["file"]))
-        lmask = lplate[:, :, 3] > 10
-        lrec["pixels"] = int(lmask.sum())
-        ys, xs = np.nonzero(lmask)
-        lrec["bbox"] = [int(xs.min()), int(ys.min()),
+        dplate[clear] = 0
+        Image.fromarray(dplate).save(
+            os.path.join(result_dir, drec["file"]))
+        dmask = dplate[:, :, 3] > 10
+        drec["pixels"] = int(dmask.sum())
+        ys, xs = np.nonzero(dmask)
+        drec["bbox"] = [int(xs.min()), int(ys.min()),
                         int(xs.max()) + 1,
                         int(ys.max()) + 1] if len(xs) else None
-        summary["records"][leg_name] = {
-            "pixels": lrec["pixels"], "bbox": lrec["bbox"]}
+        summary["records"][donor_name] = {
+            "pixels": drec["pixels"], "bbox": drec["bbox"]}
         ys, xs = np.nonzero(clear)
         rgba = np.zeros((*mask.shape, 4), dtype=np.uint8)
         rgba[clear, :3] = source_rgb[clear]
@@ -1436,7 +1501,7 @@ def apply_sam_prompted(result_dir, source, gated,
                          "status": "emitted",
                          "known": True},
             "sam_prompted": stats,
-            "claimed_by": {leg_name: int(clear.sum())},
+            "claimed_by": {donor_name: int(clear.sum())},
         }
         layers.append(record)
         by_name[name] = [record]
@@ -1444,7 +1509,7 @@ def apply_sam_prompted(result_dir, source, gated,
         summary["moved_px"] += int(clear.sum())
         summary["defects"].append(
             f"created {name} from pair-coloured sock px "
-            f"fused in {leg_name} below the knee, modal "
+            f"fused in {donor_name} below the knee, modal "
             "source colours; hidden part under footwear "
             "is overdraw's job")
     for foot_name, mask, hos_name in sock_planned:
