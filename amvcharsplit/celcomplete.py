@@ -246,12 +246,19 @@ def _safe(name):
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", name)
 
 
-def _palette(rgb_px):
+def _palette(rgb_px, max_bands=MAX_BANDS):
     """Deterministic k-means shade bands from visible px.
 
     Centres initialise at luminance quantiles so reruns are
     byte-identical; bands closer than BAND_MERGE_DIST merge.
-    Returns [(centre_rgb, share), ...] largest first.
+    Returns [(centre_rgb, share), ...] largest first.  The
+    judge keeps the MAX_BANDS cap (a stricter palette makes
+    off-palette scoring honest); the default completion
+    finish passes a higher cap (cycle 5414) because a
+    multi-colour part (uniform lit/shadow + red tie + blue
+    trim + gold buttons + white collar = 6 real bands) had
+    its white collar merged into the lit band at k=5, so
+    both filled the completion hole the same cream.
     """
     import numpy as np
     px = rgb_px.astype(np.float64)
@@ -259,12 +266,36 @@ def _palette(rgb_px):
         px = px[:: int(np.ceil(len(px) / 20000))]
     lum = px @ np.array([0.299, 0.587, 0.114])
     order = np.argsort(lum)
-    k = min(MAX_BANDS, len(np.unique(px, axis=0)))
+    k = min(max_bands, len(np.unique(px, axis=0)))
     if k <= 1:
         return [(tuple(int(v) for v in np.median(px, axis=0)), 1.0)]
-    centres = np.array([px[order[int((i + 0.5) * len(px) / k)]]
-                        for i in range(k)])
-    labels = np.zeros(len(px), dtype=int)
+    # Luminance-quantile seeds duplicate when one band
+    # dominates: an 8% red trim stripe on a lit garment put
+    # both seeds (k=2) on the lit colour, every px tied to
+    # seed 0, and the palette collapsed to one band -- the
+    # stripe then vanished from palette-lock/flat completion
+    # holes (cycle 5411).  A seed landing within merge
+    # distance of an earlier seed is reseeded at the px
+    # farthest from the seeds kept so far (deterministic
+    # farthest-point), so a real minority band gets a seed;
+    # distinct quantile seeds are untouched.
+    seeds = []
+    for i in range(k):
+        seed = px[order[int((i + 0.5) * len(px) / k)]]
+        if seeds and min(np.linalg.norm(seed - s)
+                         for s in seeds) < BAND_MERGE_DIST:
+            d = np.min(((px[:, None, :]
+                         - np.array(seeds)[None]) ** 2)
+                       .sum(axis=2), axis=1)
+            far = px[int(d.argmax())]
+            if min(np.linalg.norm(far - s)
+                   for s in seeds) < BAND_MERGE_DIST:
+                continue
+            seed = far
+        seeds.append(seed)
+    centres = np.array(seeds)
+    k = len(centres)
+    labels = np.full(len(px), -1, dtype=int)
     for _ in range(30):
         d = ((px[:, None, :] - centres[None]) ** 2).sum(axis=2)
         new = d.argmin(axis=1)

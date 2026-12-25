@@ -50,7 +50,10 @@
                 val("underlap") || "6",
                 val("lineSens") || "1.0",
                 chk("colorize") ? "1" : "0",
-                chk("cleanAll") ? "1" : "0"].join("|");
+                chk("cleanAll") ? "1" : "0",
+                chk("removeWeapon") ? "0" : "1",
+                chk("viewSide") ? "side" :
+                    (chk("viewBack") ? "back" : "front")].join("|");
     }
 
     function refreshFromManifest(dir) {
@@ -91,6 +94,10 @@
         });
     }
 
+    document.getElementById("oneClick").addEventListener("click", function () {
+        document.getElementById("cleanAll").checked = true;
+        document.getElementById("make").click();
+    });
     document.getElementById("make").addEventListener("click", function () {
         if (!val("src")) { status("Pick an image first (or select a layer and leave it blank via 'Use selected timeline layer')."); return; }
         status("Splitting... AE is paused; this takes about 1–2 minutes.");
@@ -337,6 +344,63 @@
         return null;
     }
 
+    // ---- character finder -------------------------------------------------
+    document.getElementById("findChars").addEventListener("click", function () {
+        if (!val("src")) { status("Pick an image or manga panel first."); return; }
+        status("Finding characters... AE is paused.");
+        var args = [val("toolDir"), val("py"), val("src"),
+                    val("detModel"), val("kpModel"),
+                    val("samEnc"), val("samDec")].join("|");
+        evalHost("csFindCharacters(" + q(args) + ")").then(function (res) {
+            if (res.indexOf("OK:") !== 0) {
+                status(res.replace(/^ERROR:/, "")); return;
+            }
+            var dir = res.slice(3);
+            evalHost("csReadCharacters(" + q(dir) + ")").then(function (txt) {
+                var doc;
+                try { doc = JSON.parse(txt); }
+                catch (e) { status("Could not parse characters.json."); return; }
+                renderCandidates(dir, doc);
+            });
+        });
+    });
+
+    function renderCandidates(dir, doc) {
+        var box = document.getElementById("candidates");
+        box.innerHTML = "";
+        var chars = (doc && doc.characters) || [];
+        if (!chars.length) {
+            status("No characters found in that image."); return;
+        }
+        status(chars.length + " character(s) found. Click the one " +
+               "to cut / clean / rig, then Make Layers.");
+        chars.forEach(function (rec) {
+            var cell = document.createElement("div");
+            cell.style.cssText = "width:72px;text-align:center;cursor:pointer;" +
+                "border:1px solid #444;padding:3px;background:#2c2c2c";
+            cell.title = "Character " + rec.index + " (" + rec.source +
+                         ", score " + rec.score + ")";
+            var img = document.createElement("img");
+            img.src = fileUrl(dir + "/" + rec.thumb);
+            img.style.cssText = "width:66px;height:88px;object-fit:contain;" +
+                "background:repeating-conic-gradient(#4a4a4a 0% 25%,#333 0% 50%) 0 0/8px 8px";
+            var cap = document.createElement("div");
+            cap.textContent = rec.index;
+            cell.appendChild(img); cell.appendChild(cap);
+            cell.addEventListener("click", function () {
+                document.getElementById("src").value =
+                    dir + "/" + rec.cutout;
+                Array.prototype.forEach.call(box.children, function (c) {
+                    c.style.borderColor = "#444";
+                });
+                cell.style.borderColor = "#1473e6";
+                status("Character " + rec.index + " selected. " +
+                       "Make Layers will cut / clean / rig this one.");
+            });
+            box.appendChild(cell);
+        });
+    }
+
     // ---- layer list buttons --------------------------------------------------
     document.getElementById("btnAll").addEventListener("click", showAll);
 
@@ -389,7 +453,7 @@
 })();
 
     // E's Char Rig outside sections: Cut / Clean-Redraw / Rig /
-    // Hair Physics / QA-Export. One panel visible at a time.
+    // Hair Physics / Animate / QA-Export. One panel visible at a time.
     (function () {
         var tabs = document.querySelectorAll("#tabs .tab");
         function show(name) {
@@ -408,4 +472,119 @@
                 show(this.getAttribute("data-tab"));
             });
         }
+    })();
+
+    // Hair Physics presets + manual wind, Animate master trims.
+    // Values mirror rig.py WIND_PRESETS (parity-tested); a preset
+    // never touches Wind Direction / Wind Seed -- manual override
+    // wins, same rule as rig.apply_wind_preset.
+    (function () {
+        var cs = new CSInterface();
+        function q(s) { return '"' + String(s).replace(/"/g, "") + '"'; }
+        function status(t) {
+            document.getElementById("status").textContent = t;
+        }
+        function evalHost(expr) {
+            return new Promise(function (resolve) {
+                cs.evalScript(expr, resolve);
+            });
+        }
+        var PRESETS = {
+            "Still": {"Wind Strength": 0, "Wind Gust": 0,
+                      "Wind Turbulence": 0, "Master Amp": 100},
+            "Soft": {"Wind Strength": 20, "Wind Gust": 15,
+                     "Wind Turbulence": 10, "Master Amp": 100},
+            "Normal": {"Wind Strength": 40, "Wind Gust": 25,
+                       "Wind Turbulence": 25, "Master Amp": 100},
+            "Windy": {"Wind Strength": 70, "Wind Gust": 45,
+                      "Wind Turbulence": 50, "Master Amp": 110},
+            "Storm": {"Wind Strength": 100, "Wind Gust": 70,
+                      "Wind Turbulence": 85, "Master Amp": 125}
+        };
+        function send(map, label) {
+            var parts = [];
+            for (var k in map) {
+                if (map.hasOwnProperty(k)) { parts.push(k + "=" + map[k]); }
+            }
+            evalHost("csSetControls(" + q(parts.join("|")) + ")")
+                .then(function (res) {
+                    status(res && res.indexOf("OK") === 0
+                        ? label + " applied to CTRL_MASTER."
+                        : String(res).replace(/^ERROR:/, ""));
+                });
+        }
+        function num(id) {
+            var v = parseFloat(document.getElementById(id).value);
+            return isNaN(v) ? 0 : v;
+        }
+        var btns = document.querySelectorAll("#windPresets button");
+        for (var i = 0; i < btns.length; i++) {
+            btns[i].addEventListener("click", function () {
+                var name = this.getAttribute("data-preset");
+                var p = PRESETS[name];
+                document.getElementById("windStr").value = p["Wind Strength"];
+                document.getElementById("windGust").value = p["Wind Gust"];
+                document.getElementById("windTurb").value = p["Wind Turbulence"];
+                document.getElementById("masterAmp").value = p["Master Amp"];
+                send(p, "Wind preset " + name);
+            });
+        }
+        document.getElementById("applyWind").addEventListener("click", function () {
+            send({"Wind Direction": num("windDir"),
+                  "Wind Strength": num("windStr"),
+                  "Wind Gust": num("windGust"),
+                  "Wind Turbulence": num("windTurb"),
+                  "Wind Seed": num("windSeed")}, "Wind");
+        });
+        document.getElementById("applyAnimate").addEventListener("click", function () {
+            send({"Hair Physics":
+                      document.getElementById("hairPhysicsOn").checked ? 1 : 0,
+                  "Master Amp": num("masterAmp"),
+                  "Master Freq": num("masterFreq"),
+                  "Master Delay": num("masterDelay"),
+                  "Hair Sway": num("hairSway"),
+                  "Hair Stiffness": num("hairStiff"),
+                  "Idle Sway": num("idleSway")}, "Animate trims");
+        });
+    })();
+
+    // Update check: compare installed version (client/version.js, stamped
+    // by the installer) with VERSION on GitHub main. No token needed.
+    // Applying an update is the installer's job (install.ps1 -Update /
+    // install.sh --update) so files are never replaced under a live panel.
+    (function () {
+        var btn = document.getElementById("checkUpdate");
+        var info = document.getElementById("updateInfo");
+        if (!btn || !info) { return; }
+        var local = window.ES_CHAR_RIG_VERSION || "0.0.0";
+        info.textContent = "E's Char Rig v" + local;
+        function cmp(a, b) {
+            var pa = a.split("."), pb = b.split(".");
+            for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
+                var x = parseInt(pa[i] || "0", 10), y = parseInt(pb[i] || "0", 10);
+                if (x < y) { return -1; } if (x > y) { return 1; }
+            }
+            return 0;
+        }
+        btn.addEventListener("click", function () {
+            info.textContent = "Checking GitHub...";
+            fetch("https://raw.githubusercontent.com/" +
+                  "aaigenerational-glitch/E-s-Character-Rig/main/VERSION")
+                .then(function (r) {
+                    if (!r.ok) { throw new Error("HTTP " + r.status); }
+                    return r.text();
+                })
+                .then(function (t) {
+                    var remote = t.trim();
+                    info.textContent = cmp(remote, local) > 0
+                        ? "Update available: v" + remote + " (installed v" +
+                          local + "). Run the installer with -Update " +
+                          "(Windows) or --update (macOS), then restart AE."
+                        : "Up to date: v" + local + " (GitHub v" + remote + ").";
+                })
+                .catch(function (e) {
+                    info.textContent = "Update check failed (" + e.message +
+                        "). Installed v" + local + ".";
+                });
+        });
     })();

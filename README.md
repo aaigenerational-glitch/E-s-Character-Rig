@@ -13,7 +13,9 @@ demo (TikTok, Nov 2026) — see [docs/ROADMAP.md](docs/ROADMAP.md) for
 the full overview of what that video showed, the models used, and the
 roadmap.
 
-## Status (v0.6.0, measured 2026-12-15 — read this first)
+## Status (v0.7.0 — front/side/back one-click pipeline, 2026-12-25; QA measured 2026-12-15 — read this first)
+
+**v0.7.0:** pick **Front / Side / Back** view in the CEP panel (or CLI `--view front|side|back`), one click **Cut + Clean + Redraw + Auto-Rig**: character finder/pick, clean-all redraw stack, view rules (back = zero face features, side = one eye stack/profile plate, front = full face), then auto-rig with named limbs, IK, guided pins and hair physics + wind presets. Installer/updater in `installer/`. AE-unverified; strict QA still FAILs (below) — feature-complete pipeline, not polished pieces.
 
 The paragraph above is the **target**, not the current result. On the
 three reference images the strict per-layer QA (`qa.json`) still
@@ -36,14 +38,14 @@ the leg), and
 glasses/bottomwear training classes are undecided; the AE panels and
 rig have **not been verified in real After Effects**; a full
 SAM/LaMa split needs roughly 3.2 GB of free RAM and minutes of CPU —
-run one split at a time on small machines. VERSION stays 0.6.0 until
-a split passes strict QA with crop inspection agreeing.
+run one split at a time on small machines. Pieces are not polished until a split passes strict QA with crop inspection agreeing.
 
 ## Quick start
 
 ```bash
 pip install -r requirements.txt
-python -m amvcharsplit split character.png -o result_folder
+python -m amvcharsplit split character.png -o result_folder --clean-all --view front
+python -m amvcharsplit find-characters panel.png -o chars --pick 1 --then-split --view side
 python -m amvcharsplit combine result_folder --parts "eyebrow-l,eyebrow-r" --name "brows"
 ```
 
@@ -197,7 +199,7 @@ PYTHONPATH=. python -m pytest -q tests/test_facecascade.py tests/test_browrecove
   tests/test_taxonomy.py tests/test_viewlabel.py  # pytest-only files
 ```
 
-63 test files (synthetic fixtures + stored-output judges), all
+67 test files (synthetic fixtures + stored-output judges), all
 offline. A green suite proves the fixtures, not a real-art split —
 only a fresh split passing strict QA plus per-layer crop inspection
 does that.

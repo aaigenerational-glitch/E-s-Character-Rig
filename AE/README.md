@@ -22,7 +22,11 @@ Advanced (underlap, line sensitivity), **Make Layers**, a preview pane
 **Restore / Combine / Cut hair / All**, and Open earlier result /
 results folder.
 
-Developer-mode install (unsigned): copy `cep-extension/` to
+**Installer/updater:** `../installer/Install-ECharRig.bat` (Windows) or
+`../installer/install.sh` (macOS) detects After Effects, installs the
+panel, sets `PlayerDebugMode` with your OK, and updates from GitHub
+(`-Update` / `--update`, with backup + rollback). See
+`../installer/INSTALL.md`. Manual equivalent: copy `cep-extension/` to
 `%APPDATA%\Adobe\CEP\extensions\com.amvcharsplit.panel\` (Windows) or
 `~/Library/Application Support/Adobe/CEP/extensions/com.amvcharsplit.panel/`
 (macOS), set `PlayerDebugMode` to `1` for CSXS.9/10/11, restart AE,

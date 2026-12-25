@@ -71,7 +71,7 @@ function csSelectedSource() {
     return "ERROR:The selected layer is not footage or a composition.";
 }
 
-/* args: toolDir|python|src|removeBg|cutHair|completeHidden|upscale|underlap|lineSens|colorize|cleanAll */
+/* args: toolDir|python|src|removeBg|cutHair|completeHidden|upscale|underlap|lineSens|colorize|cleanAll|keepWeapon|view */
 function csGenerate(argsStr) {
     var a = csSplitArgs(argsStr);
     var dir = a[0], py = a[1], src = a[2];
@@ -87,6 +87,10 @@ function csGenerate(argsStr) {
     if (a[8]) { margs += " --line-sensitivity " + a[8]; }
     if (a[9] === "1") { margs += " --colorize"; }
     if (a[10] === "1") { margs += " --clean-all"; }
+    margs += (a[11] === "0") ? " --remove-weapon" : " --keep-weapon";
+    if (a[12] === "front" || a[12] === "side" || a[12] === "back") {
+        margs += " --view " + a[12];
+    }
     var res = system.callSystem(csShell(dir, py, margs));
     /* Loop cycle 5167: a manifest.json in the out folder proves
        nothing -- re-generating a source whose _Parts folder
@@ -105,6 +109,40 @@ function csGenerate(argsStr) {
                "folder and Python path in Advanced. Last output: " + res;
     }
     return "OK:" + out;
+}
+
+/* args: toolDir|python|src|detector|keypoints|samEnc|samDec
+   Runs find-characters; candidates land in <src>_Characters with
+   characters.json + numbered transparent cutouts/thumbnails. */
+function csFindCharacters(argsStr) {
+    var a = csSplitArgs(argsStr);
+    var dir = a[0], py = a[1], src = a[2];
+    if (!src) { return "ERROR:No source image given."; }
+    var f = new File(src);
+    var parent = f.parent ? f.parent.fsName : "";
+    var base = f.name.replace(/\.[^\.]+$/, "");
+    var out = parent + "/" + base + "_Characters";
+    var margs = "-m amvcharsplit find-characters " +
+                csQuoteCmd(src) + " -o " + csQuoteCmd(out);
+    if (a[3]) { margs += " --pose-detector " + csQuoteCmd(a[3]); }
+    if (a[4]) { margs += " --pose-keypoints " + csQuoteCmd(a[4]); }
+    if (a[5]) { margs += " --sam-encoder " + csQuoteCmd(a[5]); }
+    if (a[6]) { margs += " --sam-decoder " + csQuoteCmd(a[6]); }
+    var res = system.callSystem(csShell(dir, py, margs));
+    var doc = new File(out + "/characters.json");
+    if (!doc.exists) {
+        return "ERROR:Character finder did not finish. Last output: " + res;
+    }
+    return "OK:" + out;
+}
+
+function csReadCharacters(dir) {
+    var mf = new File(dir + "/characters.json");
+    if (!mf.exists) { return "ERROR:No characters.json in " + dir; }
+    mf.open("r");
+    var txt = mf.read();
+    mf.close();
+    return txt;
 }
 
 function csReadManifest(dir) {
@@ -690,4 +728,50 @@ function csOpenFolder(dir) {
     }
     system.callSystem(cmd);
     return "OK";
+}
+
+/* E's Char Rig panel controls (Hair Physics presets/manual wind,
+   Animate master trims): set named effect values on CTRL_MASTER in
+   the active comp. argsStr = "Name=value|Name=value". Every name
+   must resolve or nothing is silently half-applied: missing layer
+   or missing effect returns ERROR naming it (same rule as
+   rig.apply_wind_preset). Slider/Angle/Checkbox all expose their
+   value as property(1). */
+function csSetControls(argsStr) {
+    var comp = app.project.activeItem;
+    if (!comp || !(comp instanceof CompItem)) {
+        return "ERROR:Open the rigged comp first (no active comp).";
+    }
+    var ctrl = null, i;
+    for (i = 1; i <= comp.numLayers; i++) {
+        if (comp.layer(i).name === "CTRL_MASTER") {
+            ctrl = comp.layer(i); break;
+        }
+    }
+    if (!ctrl) {
+        return "ERROR:No CTRL_MASTER layer in the active comp -- " +
+            "build the rig first (Rig tab / rig builder).";
+    }
+    var pairs = csSplitArgs(argsStr), todo = [], j;
+    for (j = 0; j < pairs.length; j++) {
+        var eq = pairs[j].lastIndexOf("=");
+        if (eq < 1) { return "ERROR:Bad control pair: " + pairs[j]; }
+        var name = pairs[j].substring(0, eq);
+        var value = parseFloat(pairs[j].substring(eq + 1));
+        if (isNaN(value)) {
+            return "ERROR:Bad value for " + name + ": " + pairs[j];
+        }
+        var fx = ctrl.effect(name);
+        if (!fx) {
+            return "ERROR:CTRL_MASTER has no '" + name +
+                "' control -- re-run the rig builder to refresh it.";
+        }
+        todo.push([fx, value]);
+    }
+    app.beginUndoGroup("E's Char Rig: panel controls");
+    for (j = 0; j < todo.length; j++) {
+        todo[j][0].property(1).setValue(todo[j][1]);
+    }
+    app.endUndoGroup();
+    return "OK:" + todo.length;
 }

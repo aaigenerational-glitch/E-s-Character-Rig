@@ -58,6 +58,7 @@
     <button data-tab="clean" class="tab">Clean / Redraw</button>
     <button data-tab="rig" class="tab">Rig</button>
     <button data-tab="physics" class="tab">Hair Physics</button>
+    <button data-tab="animate" class="tab">Animate</button>
     <button data-tab="qa" class="tab">QA / Export</button>
   </div>
   <section data-panel="cut">
@@ -71,11 +72,31 @@
 
   <label class="chk"><input type="checkbox" id="removeBg" checked> Remove the background first</label>
   <label class="chk"><input type="checkbox" id="cutHair" checked> Cut hair strands</label>
+
+  <label>Character view</label>
+  <label class="chk"><input type="radio" name="view" id="viewFront" checked> Front view (full face, both eye stacks)</label>
+  <label class="chk"><input type="radio" name="view" id="viewSide"> Side view (one eye stack, profile plate)</label>
+  <label class="chk"><input type="radio" name="view" id="viewBack"> Back view (zero face features)</label>
+  <button id="oneClick" class="big">Cut + Clean + Redraw + Auto-Rig (hair physics)</button>
+  <div class="sub">One click: find/pick a character above (or use the image), then cut, clean, redraw hidden parts and auto-rig named limbs with hair physics + wind presets for the chosen view.</div>
+  <button id="findChars" class="secondary">Find Characters in image / manga panel</button>
+  <div class="sub">Finds every character, cuts each out of the background (speech bubbles excluded), then click the one to cut / clean / rig.</div>
+  <details>
+    <summary>Character finder models (local ONNX paths)</summary>
+    <label>Person detector</label><input type="text" id="detModel" placeholder="/path/person_detect.onnx">
+    <label>Pose keypoints</label><input type="text" id="kpModel" placeholder="/path/anime-pose-rtmpose-x.onnx">
+    <label>SAM encoder</label><input type="text" id="samEnc" placeholder="/path/mobile-sam-encoder.onnx">
+    <label>SAM decoder</label><input type="text" id="samDec" placeholder="/path/mobile-sam-decoder.onnx">
+  </details>
+  <div id="candidates" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
   </section>
   <section data-panel="clean" hidden>
   <label class="chk"><input type="checkbox" id="completeHidden" checked> Irises + hidden face parts (full-circle irises, inpainted twins)</label>
   <label class="chk"><input type="checkbox" id="cleanAll" checked> Clean + redraw hidden parts (full stack: blank face plate, separate features, overdraw under hair/arms)</label>
   <label class="chk"><input type="checkbox" id="colorize"> AI colorize (B&amp;W sources only)</label>
+  <label>Weapon / prop (held weapons, chainsaws, swords, staffs, guns)</label>
+  <label class="chk"><input type="radio" name="weapon" id="keepWeapon" checked> Keep weapon (own weapon section, rigged to hand/head)</label>
+  <label class="chk"><input type="radio" name="weapon" id="removeWeapon"> Remove weapon (redraw hands complete + covered body)</label>
 
   <div class="row">
     <div><label>Upscale first</label>
@@ -90,7 +111,40 @@
     <div class="sub">Named limbs, null/bone hierarchy, IK arms/legs and guided puppet pins are built into the rigged comp (CTRL_MASTER). Place pins where the guides show; naming, parenting and pin-null wiring are automatic.</div>
   </section>
   <section data-panel="physics" hidden>
-    <div class="sub">On CTRL_MASTER in After Effects: Hair Physics, Hair Sway, Hair Stiffness, Idle Sway, Hair Gain Front/Back/Strands, Wind Direction, Wind Strength, Wind Gust, Wind Turbulence, Wind Seed, Master Amp, Master Freq, Master Delay. Hair reacts to head/body movement; wind is a manual vector on top, with Still/Soft/Normal/Windy/Storm presets in rig.json.</div>
+    <div class="sub">Hair reacts to head/body movement; wind is a manual vector on top. Presets set strength/gust/turbulence + Master Amp only — direction and seed stay yours (manual override wins). Applies to CTRL_MASTER in the active comp.</div>
+    <label>Wind preset</label>
+    <div class="btnrow" id="windPresets">
+      <button class="secondary" data-preset="Still">Still</button>
+      <button class="secondary" data-preset="Soft">Soft</button>
+      <button class="secondary" data-preset="Normal">Normal</button>
+      <button class="secondary" data-preset="Windy">Windy</button>
+      <button class="secondary" data-preset="Storm">Storm</button>
+    </div>
+    <div class="row">
+      <div><label>Wind direction (deg, 0 = right)</label><input type="number" id="windDir" value="0" step="5"></div>
+      <div><label>Wind strength (0-100)</label><input type="number" id="windStr" value="0" min="0" max="100"></div>
+    </div>
+    <div class="row">
+      <div><label>Gust (0-100)</label><input type="number" id="windGust" value="25" min="0" max="100"></div>
+      <div><label>Turbulence (0-100)</label><input type="number" id="windTurb" value="0" min="0" max="100"></div>
+      <div><label>Seed</label><input type="number" id="windSeed" value="1" step="1"></div>
+    </div>
+    <button id="applyWind">Apply wind to CTRL_MASTER</button>
+  </section>
+  <section data-panel="animate" hidden>
+    <div class="sub">Master trims on CTRL_MASTER: amplitude, frequency and extra phase-lag over the per-group hair gains. Live analytic spring while posing; bake verlet keyframes for finals (rig bake pass).</div>
+    <label class="chk"><input type="checkbox" id="hairPhysicsOn" checked> Hair Physics on</label>
+    <div class="row">
+      <div><label>Master Amp (100 = neutral)</label><input type="number" id="masterAmp" value="100"></div>
+      <div><label>Master Freq (100 = neutral)</label><input type="number" id="masterFreq" value="100"></div>
+      <div><label>Master Delay (frames)</label><input type="number" id="masterDelay" value="0"></div>
+    </div>
+    <div class="row">
+      <div><label>Hair Sway</label><input type="number" id="hairSway" value="100"></div>
+      <div><label>Hair Stiffness</label><input type="number" id="hairStiff" value="100"></div>
+      <div><label>Idle Sway</label><input type="number" id="idleSway" value="50"></div>
+    </div>
+    <button id="applyAnimate">Apply to CTRL_MASTER</button>
   </section>
   <section data-panel="qa" hidden>
 
@@ -132,10 +186,15 @@
   <input type="text" id="mergeName" placeholder="Hair strand 04+05">
 
   </section>
+  <div class="btnrow">
+    <button id="checkUpdate" class="secondary">Check for updates</button>
+  </div>
+  <div id="updateInfo" class="foot"></div>
   <div id="status">Runs your local AMVCharSplit install; AE pauses while splitting (about 1–2 min).</div>
   <div class="foot">Layers are in After Effects. Click a layer to preview it here and select it in After Effects.</div>
 
   <script src="./CSInterface.js"></script>
+  <script src="./version.js"></script>
   <script src="./main.js"></script>
 </body>
 </html>
