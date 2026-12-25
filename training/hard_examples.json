@@ -1,0 +1,1133 @@
+{
+ "version": 1,
+ "created": "2026-12-24",
+ "purpose": "student-v2 hard-example mining + promotion eval; character-disjoint: these characters are EVAL ONLY, never training labels",
+ "pose_source": "cycle 5383 Stax124 anime RTMPose-x benchmark, geometry-gated amvcharsplit/pose.py",
+ "promotion_gate": "fresh-split crop QA + per-class IoU on these characters; synthetic mIoU never adopts",
+ "items": [
+  {
+   "id": "john_schoolgirl",
+   "image": "examples/user_tests/schoolgirl_john_20261220.jpg",
+   "size": [
+    160,
+    501
+   ],
+   "views": [
+    {
+     "view": "front",
+     "box": [
+      -0.3,
+      2.0,
+      161.4,
+      499.8,
+      0.9
+     ],
+     "anchors": {
+      "nose": [
+       66.9,
+       92.4
+      ],
+      "eye-l": [
+       86.4,
+       76.9
+      ],
+      "eye-r": [
+       52.3,
+       82.7
+      ],
+      "ear-l": [
+       106.8,
+       82.7
+      ],
+      "ear-r": [
+       40.7,
+       91.4
+      ],
+      "shoulder-l": [
+       113.6,
+       136.2
+      ],
+      "shoulder-r": [
+       38.7,
+       136.2
+      ],
+      "elbow-l": [
+       124.3,
+       202.3
+      ],
+      "elbow-r": [
+       21.2,
+       202.3
+      ],
+      "wrist-l": [
+       79.6,
+       166.3
+      ],
+      "wrist-r": [
+       50.4,
+       166.3
+      ],
+      "hip-l": [
+       100.0,
+       258.7
+      ],
+      "hip-r": [
+       47.5,
+       258.7
+      ],
+      "knee-l": [
+       92.2,
+       356.9
+      ],
+      "knee-r": [
+       57.2,
+       356.9
+      ],
+      "ankle-l": [
+       122.3,
+       434.7
+      ],
+      "ankle-r": [
+       60.1,
+       447.3
+      ]
+     },
+     "rejected": {},
+     "neck_axis": [
+      [
+       73.8,
+       87.1
+      ],
+      [
+       76.2,
+       136.2
+      ]
+     ],
+     "side_collapsed": false,
+     "capsules": [
+      {
+       "role": "arm",
+       "side": "l",
+       "from": "shoulder-l",
+       "to": "elbow-l",
+       "a": [
+        113.6,
+        136.2
+       ],
+       "b": [
+        124.3,
+        202.3
+       ],
+       "radius": 21.4
+      },
+      {
+       "role": "arm",
+       "side": "l",
+       "from": "elbow-l",
+       "to": "wrist-l",
+       "a": [
+        124.3,
+        202.3
+       ],
+       "b": [
+        79.6,
+        166.3
+       ],
+       "radius": 18.4
+      },
+      {
+       "role": "arm",
+       "side": "r",
+       "from": "shoulder-r",
+       "to": "elbow-r",
+       "a": [
+        38.7,
+        136.2
+       ],
+       "b": [
+        21.2,
+        202.3
+       ],
+       "radius": 21.9
+      },
+      {
+       "role": "arm",
+       "side": "r",
+       "from": "elbow-r",
+       "to": "wrist-r",
+       "a": [
+        21.2,
+        202.3
+       ],
+       "b": [
+        50.4,
+        166.3
+       ],
+       "radius": 14.8
+      },
+      {
+       "role": "leg",
+       "side": "l",
+       "from": "hip-l",
+       "to": "knee-l",
+       "a": [
+        100.0,
+        258.7
+       ],
+       "b": [
+        92.2,
+        356.9
+       ],
+       "radius": 31.5
+      },
+      {
+       "role": "leg",
+       "side": "l",
+       "from": "knee-l",
+       "to": "ankle-l",
+       "a": [
+        92.2,
+        356.9
+       ],
+       "b": [
+        122.3,
+        434.7
+       ],
+       "radius": 26.7
+      },
+      {
+       "role": "leg",
+       "side": "r",
+       "from": "hip-r",
+       "to": "knee-r",
+       "a": [
+        47.5,
+        258.7
+       ],
+       "b": [
+        57.2,
+        356.9
+       ],
+       "radius": 31.6
+      },
+      {
+       "role": "leg",
+       "side": "r",
+       "from": "knee-r",
+       "to": "ankle-r",
+       "a": [
+        57.2,
+        356.9
+       ],
+       "b": [
+        60.1,
+        447.3
+       ],
+       "radius": 28.9
+      }
+     ]
+    }
+   ],
+   "hard_labels": [
+    "clasped_hands",
+    "same_navy_jacket_skirt",
+    "twin_tails",
+    "glasses",
+    "two_tone_hair",
+    "hosiery"
+   ],
+   "known_defects": [
+    "leg-l hands+thigh",
+    "arm-l/r missing",
+    "neck specks",
+    "face rectangular",
+    "irises muddy"
+   ],
+   "split_role": "eval_only_never_train"
+  },
+  {
+   "id": "fullbody",
+   "image": "examples/user_tests/fullbody.jpg",
+   "size": [
+    600,
+    1350
+   ],
+   "views": [
+    {
+     "view": "front",
+     "box": [
+      54.1,
+      4.5,
+      535.9,
+      1348.4,
+      0.9
+     ],
+     "anchors": {
+      "nose": [
+       287.1,
+       162.0
+      ],
+      "eye-l": [
+       318.6,
+       143.6
+      ],
+      "eye-r": [
+       258.2,
+       141.0
+      ],
+      "ear-l": [
+       339.6,
+       159.4
+      ],
+      "ear-r": [
+       232.0,
+       159.4
+      ],
+      "shoulder-l": [
+       373.7,
+       274.9
+      ],
+      "shoulder-r": [
+       203.1,
+       280.1
+      ],
+      "elbow-l": [
+       397.4,
+       450.7
+      ],
+      "elbow-r": [
+       187.4,
+       456.0
+      ],
+      "wrist-l": [
+       426.2,
+       600.3
+      ],
+      "wrist-r": [
+       153.2,
+       616.1
+      ],
+      "hip-l": [
+       355.4,
+       634.5
+      ],
+      "hip-r": [
+       221.5,
+       637.1
+      ],
+      "knee-l": [
+       344.9,
+       925.8
+      ],
+      "knee-r": [
+       242.5,
+       925.8
+      ],
+      "ankle-l": [
+       331.7,
+       1204.1
+      ],
+      "ankle-r": [
+       247.7,
+       1209.3
+      ]
+     },
+     "rejected": {},
+     "neck_axis": [
+      [
+       285.8,
+       159.4
+      ],
+      [
+       288.4,
+       277.5
+      ]
+     ],
+     "side_collapsed": false,
+     "capsules": [
+      {
+       "role": "arm",
+       "side": "l",
+       "from": "shoulder-l",
+       "to": "elbow-l",
+       "a": [
+        373.7,
+        274.9
+       ],
+       "b": [
+        397.4,
+        450.7
+       ],
+       "radius": 56.8
+      },
+      {
+       "role": "arm",
+       "side": "l",
+       "from": "elbow-l",
+       "to": "wrist-l",
+       "a": [
+        397.4,
+        450.7
+       ],
+       "b": [
+        426.2,
+        600.3
+       ],
+       "radius": 48.8
+      },
+      {
+       "role": "arm",
+       "side": "r",
+       "from": "shoulder-r",
+       "to": "elbow-r",
+       "a": [
+        203.1,
+        280.1
+       ],
+       "b": [
+        187.4,
+        456.0
+       ],
+       "radius": 56.5
+      },
+      {
+       "role": "arm",
+       "side": "r",
+       "from": "elbow-r",
+       "to": "wrist-r",
+       "a": [
+        187.4,
+        456.0
+       ],
+       "b": [
+        153.2,
+        616.1
+       ],
+       "radius": 52.4
+      },
+      {
+       "role": "leg",
+       "side": "l",
+       "from": "hip-l",
+       "to": "knee-l",
+       "a": [
+        355.4,
+        634.5
+       ],
+       "b": [
+        344.9,
+        925.8
+       ],
+       "radius": 93.3
+      },
+      {
+       "role": "leg",
+       "side": "l",
+       "from": "knee-l",
+       "to": "ankle-l",
+       "a": [
+        344.9,
+        925.8
+       ],
+       "b": [
+        331.7,
+        1204.1
+       ],
+       "radius": 89.2
+      },
+      {
+       "role": "leg",
+       "side": "r",
+       "from": "hip-r",
+       "to": "knee-r",
+       "a": [
+        221.5,
+        637.1
+       ],
+       "b": [
+        242.5,
+        925.8
+       ],
+       "radius": 92.6
+      },
+      {
+       "role": "leg",
+       "side": "r",
+       "from": "knee-r",
+       "to": "ankle-r",
+       "a": [
+        242.5,
+        925.8
+       ],
+       "b": [
+        247.7,
+        1209.3
+       ],
+       "radius": 90.7
+      }
+     ]
+    }
+   ],
+   "hard_labels": [
+    "long_hair",
+    "hosiery",
+    "skirt_hem_occlusion"
+   ],
+   "known_defects": [
+    "back hair grey masses",
+    "face square",
+    "brows missing",
+    "mouth/nose misclaimed"
+   ],
+   "split_role": "eval_only_never_train"
+  },
+  {
+   "id": "sheet3",
+   "image": "examples/user_tests/sheet3.jpg",
+   "size": [
+    268,
+    188
+   ],
+   "views": [
+    {
+     "view": "side",
+     "box": [
+      20.9,
+      8.8,
+      86.7,
+      186.6,
+      0.8
+     ],
+     "anchors": {
+      "nose": [
+       47.5,
+       34.2
+      ],
+      "eye-l": [
+       51.4,
+       31.7
+      ],
+      "eye-r": [
+       50.0,
+       32.4
+      ],
+      "ear-l": [
+       56.9,
+       31.7
+      ],
+      "shoulder-l": [
+       58.0,
+       47.7
+      ],
+      "shoulder-r": [
+       54.1,
+       48.0
+      ],
+      "elbow-l": [
+       57.6,
+       71.0
+      ],
+      "elbow-r": [
+       51.4,
+       72.0
+      ],
+      "wrist-l": [
+       52.8,
+       91.4
+      ],
+      "wrist-r": [
+       49.3,
+       91.8
+      ],
+      "hip-l": [
+       54.8,
+       91.1
+      ],
+      "hip-r": [
+       51.7,
+       90.7
+      ],
+      "knee-l": [
+       56.2,
+       127.5
+      ],
+      "knee-r": [
+       53.8,
+       127.5
+      ],
+      "ankle-l": [
+       56.2,
+       163.6
+      ],
+      "ankle-r": [
+       55.9,
+       161.9
+      ]
+     },
+     "rejected": {
+      "ear-r": "outside canvas slack"
+     },
+     "neck_axis": [
+      [
+       47.5,
+       34.2
+      ],
+      [
+       56.0,
+       47.9
+      ]
+     ],
+     "side_collapsed": true,
+     "capsules": [
+      {
+       "role": "arm",
+       "side": "l",
+       "from": "shoulder-l",
+       "to": "elbow-l",
+       "a": [
+        58.0,
+        47.7
+       ],
+       "b": [
+        57.6,
+        71.0
+       ],
+       "radius": 7.5
+      },
+      {
+       "role": "arm",
+       "side": "l",
+       "from": "elbow-l",
+       "to": "wrist-l",
+       "a": [
+        57.6,
+        71.0
+       ],
+       "b": [
+        52.8,
+        91.4
+       ],
+       "radius": 6.7
+      },
+      {
+       "role": "arm",
+       "side": "r",
+       "from": "shoulder-r",
+       "to": "elbow-r",
+       "a": [
+        54.1,
+        48.0
+       ],
+       "b": [
+        51.4,
+        72.0
+       ],
+       "radius": 7.7
+      },
+      {
+       "role": "arm",
+       "side": "r",
+       "from": "elbow-r",
+       "to": "wrist-r",
+       "a": [
+        51.4,
+        72.0
+       ],
+       "b": [
+        49.3,
+        91.8
+       ],
+       "radius": 6.4
+      },
+      {
+       "role": "leg",
+       "side": "l",
+       "from": "hip-l",
+       "to": "knee-l",
+       "a": [
+        54.8,
+        91.1
+       ],
+       "b": [
+        56.2,
+        127.5
+       ],
+       "radius": 11.7
+      },
+      {
+       "role": "leg",
+       "side": "l",
+       "from": "knee-l",
+       "to": "ankle-l",
+       "a": [
+        56.2,
+        127.5
+       ],
+       "b": [
+        56.2,
+        163.6
+       ],
+       "radius": 11.6
+      },
+      {
+       "role": "leg",
+       "side": "r",
+       "from": "hip-r",
+       "to": "knee-r",
+       "a": [
+        51.7,
+        90.7
+       ],
+       "b": [
+        53.8,
+        127.5
+       ],
+       "radius": 11.8
+      },
+      {
+       "role": "leg",
+       "side": "r",
+       "from": "knee-r",
+       "to": "ankle-r",
+       "a": [
+        53.8,
+        127.5
+       ],
+       "b": [
+        55.9,
+        161.9
+       ],
+       "radius": 11.0
+      }
+     ]
+    },
+    {
+     "view": "front",
+     "box": [
+      97.1,
+      8.5,
+      161.9,
+      185.9,
+      0.8
+     ],
+     "anchors": {
+      "nose": [
+       129.5,
+       33.8
+      ],
+      "eye-l": [
+       133.3,
+       31.7
+      ],
+      "eye-r": [
+       126.0,
+       31.7
+      ],
+      "ear-l": [
+       136.4,
+       33.4
+      ],
+      "ear-r": [
+       122.6,
+       33.4
+      ],
+      "shoulder-l": [
+       139.9,
+       48.0
+      ],
+      "shoulder-r": [
+       119.1,
+       48.3
+      ],
+      "elbow-l": [
+       142.7,
+       69.5
+      ],
+      "elbow-r": [
+       116.3,
+       70.1
+      ],
+      "wrist-l": [
+       147.8,
+       88.2
+      ],
+      "wrist-r": [
+       111.1,
+       89.2
+      ],
+      "hip-l": [
+       137.5,
+       93.4
+      ],
+      "hip-r": [
+       121.9,
+       92.7
+      ],
+      "knee-l": [
+       135.7,
+       128.7
+      ],
+      "knee-r": [
+       123.9,
+       128.7
+      ],
+      "ankle-l": [
+       135.7,
+       164.4
+      ],
+      "ankle-r": [
+       124.3,
+       164.7
+      ]
+     },
+     "rejected": {},
+     "neck_axis": [
+      [
+       129.5,
+       33.4
+      ],
+      [
+       129.5,
+       48.1
+      ]
+     ],
+     "side_collapsed": false,
+     "capsules": [
+      {
+       "role": "arm",
+       "side": "l",
+       "from": "shoulder-l",
+       "to": "elbow-l",
+       "a": [
+        139.9,
+        48.0
+       ],
+       "b": [
+        142.7,
+        69.5
+       ],
+       "radius": 6.9
+      },
+      {
+       "role": "arm",
+       "side": "l",
+       "from": "elbow-l",
+       "to": "wrist-l",
+       "a": [
+        142.7,
+        69.5
+       ],
+       "b": [
+        147.8,
+        88.2
+       ],
+       "radius": 6.2
+      },
+      {
+       "role": "arm",
+       "side": "r",
+       "from": "shoulder-r",
+       "to": "elbow-r",
+       "a": [
+        119.1,
+        48.3
+       ],
+       "b": [
+        116.3,
+        70.1
+       ],
+       "radius": 7.0
+      },
+      {
+       "role": "arm",
+       "side": "r",
+       "from": "elbow-r",
+       "to": "wrist-r",
+       "a": [
+        116.3,
+        70.1
+       ],
+       "b": [
+        111.1,
+        89.2
+       ],
+       "radius": 6.3
+      },
+      {
+       "role": "leg",
+       "side": "l",
+       "from": "hip-l",
+       "to": "knee-l",
+       "a": [
+        137.5,
+        93.4
+       ],
+       "b": [
+        135.7,
+        128.7
+       ],
+       "radius": 11.3
+      },
+      {
+       "role": "leg",
+       "side": "l",
+       "from": "knee-l",
+       "to": "ankle-l",
+       "a": [
+        135.7,
+        128.7
+       ],
+       "b": [
+        135.7,
+        164.4
+       ],
+       "radius": 11.4
+      },
+      {
+       "role": "leg",
+       "side": "r",
+       "from": "hip-r",
+       "to": "knee-r",
+       "a": [
+        121.9,
+        92.7
+       ],
+       "b": [
+        123.9,
+        128.7
+       ],
+       "radius": 11.5
+      },
+      {
+       "role": "leg",
+       "side": "r",
+       "from": "knee-r",
+       "to": "ankle-r",
+       "a": [
+        123.9,
+        128.7
+       ],
+       "b": [
+        124.3,
+        164.7
+       ],
+       "radius": 11.5
+      }
+     ]
+    },
+    {
+     "view": "back",
+     "box": [
+      171.6,
+      8.8,
+      239.6,
+      186.7,
+      0.8
+     ],
+     "anchors": {
+      "nose": [
+       211.9,
+       90.1
+      ],
+      "eye-l": [
+       193.4,
+       89.4
+      ],
+      "eye-r": [
+       211.5,
+       105.1
+      ],
+      "ear-l": [
+       196.9,
+       32.8
+      ],
+      "ear-r": [
+       211.2,
+       33.5
+      ],
+      "elbow-l": [
+       191.3,
+       73.1
+      ],
+      "elbow-r": [
+       217.8,
+       74.1
+      ],
+      "wrist-l": [
+       189.3,
+       98.5
+      ],
+      "wrist-r": [
+       220.5,
+       98.8
+      ],
+      "hip-l": [
+       195.2,
+       95.0
+      ],
+      "hip-r": [
+       211.2,
+       95.0
+      ],
+      "knee-l": [
+       196.9,
+       129.4
+      ],
+      "knee-r": [
+       208.4,
+       130.1
+      ],
+      "ankle-l": [
+       193.8,
+       162.4
+      ],
+      "ankle-r": [
+       208.0,
+       164.2
+      ]
+     },
+     "rejected": {
+      "shoulder-l": "above nose (ordering)",
+      "shoulder-r": "above nose (ordering)"
+     },
+     "neck_axis": null,
+     "side_collapsed": false,
+     "capsules": [
+      {
+       "role": "arm",
+       "side": "l",
+       "from": "elbow-l",
+       "to": "wrist-l",
+       "a": [
+        191.3,
+        73.1
+       ],
+       "b": [
+        189.3,
+        98.5
+       ],
+       "radius": 8.2
+      },
+      {
+       "role": "arm",
+       "side": "r",
+       "from": "elbow-r",
+       "to": "wrist-r",
+       "a": [
+        217.8,
+        74.1
+       ],
+       "b": [
+        220.5,
+        98.8
+       ],
+       "radius": 8.0
+      },
+      {
+       "role": "leg",
+       "side": "l",
+       "from": "hip-l",
+       "to": "knee-l",
+       "a": [
+        195.2,
+        95.0
+       ],
+       "b": [
+        196.9,
+        129.4
+       ],
+       "radius": 11.0
+      },
+      {
+       "role": "leg",
+       "side": "l",
+       "from": "knee-l",
+       "to": "ankle-l",
+       "a": [
+        196.9,
+        129.4
+       ],
+       "b": [
+        193.8,
+        162.4
+       ],
+       "radius": 10.6
+      },
+      {
+       "role": "leg",
+       "side": "r",
+       "from": "hip-r",
+       "to": "knee-r",
+       "a": [
+        211.2,
+        95.0
+       ],
+       "b": [
+        208.4,
+        130.1
+       ],
+       "radius": 11.3
+      },
+      {
+       "role": "leg",
+       "side": "r",
+       "from": "knee-r",
+       "to": "ankle-r",
+       "a": [
+        208.4,
+        130.1
+       ],
+       "b": [
+        208.0,
+        164.2
+       ],
+       "radius": 10.9
+      }
+     ]
+    }
+   ],
+   "hard_labels": [
+    "three_view_sheet",
+    "tiny_canvas",
+    "pink_hair",
+    "side_profile",
+    "back_view_no_face"
+   ],
+   "known_defects": [
+    "front leg-r both legs",
+    "front face/brow missing",
+    "back topwear whole figure",
+    "side face/hair ownership"
+   ],
+   "split_role": "eval_only_never_train"
+  },
+  {
+   "id": "schoolgirl",
+   "image": "examples/user_tests/schoolgirl.jpg",
+   "size": [
+    160,
+    501
+   ],
+   "views": [
+    {
+     "view": "front",
+     "anchors": null,
+     "note": "pose not yet run on this file (same character/dims as john_schoolgirl, different bytes); run --pose-* in next heavy window, do not copy anchors"
+    }
+   ],
+   "hard_labels": [
+    "clasped_hands",
+    "same_navy_jacket_skirt",
+    "twin_tails",
+    "glasses"
+   ],
+   "known_defects": [
+    "baseline 9 FAIL",
+    "hair base silhouette",
+    "neck fragmented hands inside",
+    "arm-r missing"
+   ],
+   "split_role": "eval_only_never_train"
+  }
+ ]
+}

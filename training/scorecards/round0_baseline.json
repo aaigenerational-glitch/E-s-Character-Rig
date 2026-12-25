@@ -1,0 +1,28 @@
+{
+  "tag": "baseline",
+  "split": "val",
+  "n": 12,
+  "mean_iou_full": {
+    "arm-l": 0.434,
+    "arm-r": 0.182,
+    "back hair": 0.167,
+    "ear-l": 0.027,
+    "ear-r": 0.027,
+    "eyebrow-l": 0.0,
+    "eyebrow-r": 0.0,
+    "eyelash-l": 0.279,
+    "eyelash-r": 0.292,
+    "eyewhite-l": 0.39,
+    "eyewhite-r": 0.397,
+    "face": 0.87,
+    "front hair": 0.112,
+    "hair base": 0.142,
+    "iris-l": 0.336,
+    "iris-r": 0.336,
+    "mouth": 0.551,
+    "neck": 0.063,
+    "nose": 0.822,
+    "topwear": 0.265,
+    "_mean": 0.284
+  }
+}
