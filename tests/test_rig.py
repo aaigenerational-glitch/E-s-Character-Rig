@@ -482,7 +482,7 @@ def test_every_emitted_taxonomy_class_gets_a_bone():
         "bottomwear": "bottomwear", "belt": "belt",
         "footwear": "footwear-l", "hosiery": "hosiery-l",
         "glasses": "glasses",
-        "headwear": "headwear",
+        "headwear": "headwear", "weapon": "weapon-l",
     }
     emitted = {base for base, (_fam, _kind, status)
                in taxonomy.CLASSES.items() if status == "emitted"}
@@ -761,7 +761,7 @@ def test_assignment_resolves_spellings_through_taxonomy():
     grouped = (set(rigmod._HEAD_BASES) | set(rigmod._TORSO_BASES)
                | {"hair strand", "back hair", "front hair",
                   "hair base", "neck", "arm", "sleeve", "leg",
-                  "footwear", "hosiery", "background", "prop"})
+                  "footwear", "hosiery", "background", "prop", "weapon"})
     emitted = {base for base, (_fam, _kind, status)
                in taxonomy.CLASSES.items() if status == "emitted"}
     assert emitted == grouped, (emitted - grouped, grouped - emitted)
