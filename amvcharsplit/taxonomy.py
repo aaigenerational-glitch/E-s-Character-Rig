@@ -83,6 +83,11 @@ CLASSES = {
     # accessories + scene
     "glasses": ("accessory", "accessory", "emitted"),
     "headwear": ("accessory", "accessory", "emitted"),
+    # weapon/prop (John 2026-12-25): held weapons, arm/head
+    # chainsaws, swords, staffs, guns are their own section
+    # (weapon-l/r, unsided weapon = head/centre), rig-parented
+    # to hand/forearm/head -- never background/debris/bubble
+    "weapon": ("weapon", "accessory", "emitted"),
     "prop": ("scene", "scene", "emitted"),
     "background": ("scene", "scene", "emitted"),
     # hosiery family is its own: a navy sock judged against
