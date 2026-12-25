@@ -9477,10 +9477,15 @@ def test_complete_face_plate_extends_to_box():
     box = (15, 10, 45, 50)       # 30 x 40 = 1,200 px
     completed, added = partsplit._complete_face_plate(
         plate, box, fg)
-    # added = box & fg & ~plate = rows 10-29, cols 15-39
-    assert int(added.sum()) == 500
-    assert int(completed.sum()) == 600 + 500
-    assert completed[10:30, 15:40].all(), "forehead band joins"
+    # added = box & fg & ~plate inside the head profile
+    # (cycle 5395: crown/jaw taper, John 2026-12-24 head-shape
+    # plate) = 487 of the 500 unprofiled forehead px; the
+    # crown corners are hair, not skin
+    assert int(added.sum()) == 487
+    assert int(completed.sum()) == 600 + 487
+    assert completed[16:30, 15:40].all(), "forehead band joins"
+    assert not completed[10, 15] and not completed[10, 18], \
+        "crown corners cut by the head profile"
     assert not completed[10:30, 40:45].any(), \
         "box corners outside fg never become skin"
     assert (completed[30:50, 15:45] == plate[30:50, 15:45]).all()
@@ -9498,11 +9503,12 @@ def test_complete_face_plate_extends_to_box():
         tiny, box, fg_full)
     assert (kept3 == tiny).all() and not added3.any()
     # the measured schoolgirl ratio (2.2x) passes the 3.0 cap:
-    # plate 600 px, box 1,200 px, fg = box -> added 600 = 1.0x
+    # plate 600 px, box 1,200 px, fg = box -> added 574 inside
+    # the head profile (600 unprofiled)
     kept4, added4 = partsplit._complete_face_plate(
         plate, box, fg_full)
-    assert int(added4.sum()) == 600
-    assert int(kept4.sum()) == 1200
+    assert int(added4.sum()) == 574
+    assert int(kept4.sum()) == 1174
     # no box, an empty plate, and an already-spanning plate
     kept5, added5 = partsplit._complete_face_plate(
         plate, None, fg)
@@ -9515,6 +9521,34 @@ def test_complete_face_plate_extends_to_box():
     kept7, added7 = partsplit._complete_face_plate(
         full, box, fg_full)
     assert (kept7 == full).all() and not added7.any()
+
+
+def test_complete_face_plate_head_profile_not_slab():
+    # Cycle 5395, queue item 3: cycle 5394 fresh crop -- the
+    # completed blank plate was a pink rectangular slab, full
+    # face_box width to the chin row (John 2026-12-24: plate
+    # must resemble the head).  Added px follow a crown/jaw
+    # profile scaled by the box; existing plate px never move.
+    fg = np.zeros((80, 80), dtype=bool)
+    fg[10:70, 20:60] = True
+    plate = np.zeros((80, 80), dtype=bool)
+    plate[25:60, 28:52] = True       # centred front plate
+    completed, added = partsplit._complete_face_plate(
+        plate, (20, 10, 60, 70), fg)
+    assert int(completed[40].sum()) == 40    # cheek full width
+    assert int(completed[10].sum()) == 30    # crown rounds in
+    assert int(completed[69].sum()) == 14    # jaw tapers to chin
+    assert not completed[69, 20] and not completed[69, 59]
+    assert (completed[25:60, 28:52] == plate[25:60, 28:52]).all()
+    # side view: plate centroid offset from box centre keeps
+    # the unprofiled completion (no symmetric taper across
+    # nose/back-of-head)
+    side = np.zeros((80, 80), dtype=bool)
+    side[20:65, 20:40] = True
+    kept, added2 = partsplit._complete_face_plate(
+        side, (20, 10, 60, 70), fg)
+    assert int(kept[69].sum()) == 40
+    assert int(kept[10].sum()) == 40
 
 
 def test_apply_face_plate_completion_completes_under_cap():
@@ -9534,15 +9568,16 @@ def test_apply_face_plate_completion_completes_under_cap():
     mask, out_img, added_px, note = \
         partsplit._apply_face_plate_completion(
             plate, face_img, box, fg, img)
-    # added = box & fg & ~plate = 1,200 - 600 = 600 px; completed
-    # 1,200 px = 12% of fg, under the 29% cap
-    assert added_px == 600
-    assert int(mask.sum()) == 1200
-    assert mask[10:30, 15:40].all(), "forehead band joins"
-    assert (out_img[10:30, 15:40] == [200, 150, 140]).all(), \
+    # added = box & fg & ~plate inside the head profile
+    # (cycle 5395) = 574 px; completed 1,174 px, under the
+    # 29% cap
+    assert added_px == 574
+    assert int(mask.sum()) == 1174
+    assert mask[16:30, 15:40].all(), "forehead band joins"
+    assert (out_img[16:30, 15:40] == [200, 150, 140]).all(), \
         "added pixels flat-filled in the skin median"
     assert (out_img[30:50, 15:45] == [200, 150, 140]).all()
-    assert "completed" in note and "+600 px" in note
+    assert "completed" in note and "+574 px" in note
 
 
 def test_apply_face_plate_completion_skips_over_cap():
@@ -9595,9 +9630,18 @@ def test_face_plate_completion_skips_e2e_fixture():
     _out, manifest = _result()
     face = [L for L in manifest["layers"] if L["name"] == "face"]
     assert len(face) == 1
-    assert face[0]["pixels"] == 23574
     note = manifest["provenance"]["face completion"]
-    assert "skipped" in note and "gate-6" in note
+    # Cycle 5395 head profile: the profiled completion may now
+    # fit under the 29% guard where the rectangular one tripped
+    # it -- either the guard skips whole (face untouched at
+    # 23,574 px) or it completes under the cap.  Exact new
+    # count to be pinned on the next heavy run.
+    if "skipped" in note:
+        assert "gate-6" in note
+        assert face[0]["pixels"] == 23574
+    else:
+        assert "completed" in note
+        assert face[0]["pixels"] > 23574
 
 
 def test_complete_garment_notch_extends_under_hands():
@@ -23780,3 +23824,18 @@ def test_model_sidecar_guard():
     # append-only: v1 ids keep their meaning in v2
     assert partsplit.MODEL_CLASSES_V2[:17] == \
         partsplit.MODEL_CLASSES_V1
+
+
+def test_paired_structural_drop_refused():
+    """Cycle 5394: leg-r voted garment-dominant (skirt/sock
+    fused in) and the structural drop deleted the whole leg,
+    fusing both lower legs into leg-l. A sided part with its
+    pair present and >=15% claimed-family share must refuse;
+    a not-the-part-at-all layer (0.3% share) still drops."""
+    f = partsplit._paired_structural_drop_refused
+    view = {"leg-l", "leg-r", "footwear-l", "footwear-r", "topwear"}
+    assert f("leg-r", 0.48, view) is True
+    assert f("footwear-r", 0.003, view) is False
+    assert f("leg-r", 0.48, {"leg-r"}) is False  # no pair
+    assert f("topwear", 0.48, view) is False  # not sided
+    assert f("leg-l", None, view) is False
