@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E's Char Rig — Studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand"><span class="logo">E</span>
+    <div><strong>E's Char Rig</strong><small>Studio · cut · clean · redraw · rig</small></div>
+    <span id="versionBadge" class="badge">v…</span>
+  </div>
+  <nav class="menus">
+    <label class="btn">Open image<input id="openImage" type="file" accept="image/*" hidden></label>
+    <label class="btn">Import PSD<input id="openPsd" type="file" accept=".psd" hidden></label>
+    <button id="exportPsd" class="btn">Export PSD</button>
+    <button id="exportPngs" class="btn">PNG layers + rig.json</button>
+    <button id="sendAE" class="btn primary">Send to After Effects</button>
+  </nav>
+</header>
+
+<div id="workspace">
+  <!-- tools -->
+  <aside id="tools" aria-label="Tools">
+    <button data-tool="move" title="Move layer (V)">✥</button>
+    <button data-tool="brush" class="on" title="Brush (B)">🖌</button>
+    <button data-tool="eraser" title="Eraser (E)">⌫</button>
+    <button data-tool="clone" title="Clone stamp — Alt-click sets source (S)">⧉</button>
+    <button data-tool="eyedropper" title="Colour picker / eyedropper (I)">💧</button>
+    <button data-tool="fill" title="Fill / autofill enclosed area (G)">🪣</button>
+    <button data-tool="select" title="Rectangle selection (M)">▭</button>
+    <button data-tool="lasso" title="Lasso selection (L)">◠</button>
+    <button data-tool="pan" title="Pan canvas (H / Space)">✋</button>
+    <hr>
+    <button id="undoBtn" title="Undo (Ctrl+Z)">↩</button>
+    <button id="redoBtn" title="Redo (Ctrl+Y)">↪</button>
+    <hr>
+    <div class="swatches" title="Foreground / background colour">
+      <input type="color" id="fgColor" value="#20242e">
+      <input type="color" id="bgColor" value="#ffffff">
+    </div>
+    <label class="mini">Size<input id="brushSize" type="range" min="1" max="120" value="14"></label>
+    <label class="mini">Opacity<input id="brushOpacity" type="range" min="5" max="100" value="100"></label>
+    <label class="mini">Tolerance<input id="fillTol" type="range" min="0" max="120" value="32"></label>
+  </aside>
+
+  <!-- canvas -->
+  <main id="stageWrap">
+    <div id="stageBar">
+      <span id="docInfo">No document — open an image, import a PSD, or Find Characters.</span>
+      <span class="spacer"></span>
+      <button id="zoomOut" class="btn small">−</button>
+      <span id="zoomLabel">100%</span>
+      <button id="zoomIn" class="btn small">+</button>
+      <button id="zoomFit" class="btn small">Fit</button>
+      <label class="chk"><input type="checkbox" id="showRig" checked> Pins / nulls</label>
+    </div>
+    <div id="stage">
+      <div id="canvasHolder">
+        <canvas id="view"></canvas>
+        <canvas id="overlay"></canvas>
+      </div>
+      <div id="emptyHint">
+        <h1>Character in. Rigged layers out.</h1>
+        <p>Open a character image or manga panel, pick the character,
+           choose front / side / back, then Cut + Clean + Redraw + Auto-Rig.
+           Edit every piece by hand — brush, clone, fill, AI autocomplete —
+           place pins and nulls, set IK, and send it to After Effects.</p>
+      </div>
+    </div>
+    <div id="status">Ready.</div>
+  </main>
+
+  <!-- right panels -->
+  <aside id="panels">
+    <section class="panel" id="pipelinePanel">
+      <h2>Character pipeline</h2>
+      <button id="findBtn" class="btn wide">Find Characters in image / panel</button>
+      <div id="candidates"></div>
+      <div class="seg" id="viewSeg">
+        <button data-view="front" class="on">Front</button>
+        <button data-view="side">Side</button>
+        <button data-view="back">Back</button>
+      </div>
+      <label class="chk"><input type="radio" name="weapon" id="keepWeapon" checked>
+        Keep weapon (own section, rigged to hand/head)</label>
+      <label class="chk"><input type="radio" name="weapon" id="removeWeapon">
+        Remove weapon (redraw hands complete)</label>
+      <label class="chk"><input type="checkbox" id="colorize">
+        AI colourise B&amp;W (unchecked = keep black &amp; white)</label>
+      <button id="pipelineBtn" class="btn primary wide big">
+        Cut + Clean + Redraw + Auto-Rig (hair physics)</button>
+      <div class="row">
+        <button id="autocompleteBtn" class="btn">AI autocomplete redraw</button>
+        <button id="autofillBtn" class="btn">Autofill selection</button>
+      </div>
+      <p class="note">Autocomplete redraws the selection (or transparent
+        holes) with inpaint + palette-lock to the layer's own colours.</p>
+    </section>
+
+    <section class="panel" id="layersPanel">
+      <h2>Layers <span id="layerCount"></span></h2>
+      <div id="layers"></div>
+      <div class="row">
+        <button id="addLayer" class="btn small">+ Layer</button>
+        <button id="dupLayer" class="btn small">Duplicate</button>
+        <button id="delLayer" class="btn small">Delete</button>
+        <button id="mergeDown" class="btn small">Merge ↓</button>
+      </div>
+      <label class="mini">Layer opacity
+        <input id="layerOpacity" type="range" min="0" max="100" value="100"></label>
+    </section>
+
+    <section class="panel" id="rigPanel">
+      <h2>Pins, nulls &amp; IK</h2>
+      <div class="row">
+        <button id="addPin" class="btn small">+ Puppet pin</button>
+        <button id="addNull" class="btn small">+ Null</button>
+      </div>
+      <p class="note">Click the canvas to place, drag to move. Pins export
+        as guided PIN_ nulls for AE (ExtendScript cannot create puppet
+        pins — you click each guide once with the Puppet Pin tool).</p>
+      <div id="rigList"></div>
+      <h3>IK chain</h3>
+      <label class="mini">Root null<select id="ikRoot"></select></label>
+      <label class="mini">Mid (elbow/knee)<select id="ikMid"></select></label>
+      <label class="mini">End (wrist/ankle)<select id="ikEnd"></select></label>
+      <div class="row">
+        <label class="mini">Bend
+          <select id="ikBend"><option value="1">Forward (+)</option>
+          <option value="-1">Backward (−)</option></select></label>
+        <label class="mini">Stiffness
+          <input id="ikStiff" type="range" min="0" max="100" value="50"></label>
+      </div>
+      <div class="row">
+        <label class="mini">Limit min°<input id="ikMin" type="number" value="-150"></label>
+        <label class="mini">Limit max°<input id="ikMax" type="number" value="150"></label>
+      </div>
+      <button id="addIk" class="btn wide">Add IK chain</button>
+      <h3>Hair physics / wind</h3>
+      <div class="row" id="windPresets">
+        <button class="btn small" data-preset="Still">Still</button>
+        <button class="btn small" data-preset="Soft">Soft</button>
+        <button class="btn small" data-preset="Normal">Normal</button>
+        <button class="btn small" data-preset="Windy">Windy</button>
+        <button class="btn small" data-preset="Storm">Storm</button>
+      </div>
+      <div class="row">
+        <label class="mini">Direction°<input id="windDir" type="number" value="0"></label>
+        <label class="mini">Strength<input id="windStr" type="number" value="0" min="0" max="100"></label>
+        <label class="mini">Gust<input id="windGust" type="number" value="25" min="0" max="100"></label>
+      </div>
+      <div class="row">
+        <label class="mini">Turbulence<input id="windTurb" type="number" value="0" min="0" max="100"></label>
+        <label class="mini">Seed<input id="windSeed" type="number" value="1"></label>
+        <label class="mini">Stiffness<input id="hairStiff" type="range" min="5" max="100" value="45"></label>
+      </div>
+      <h3>Live test — hair physics + auto rig</h3>
+      <p class="note">Drag the character with the mouse: hair lags, overshoots
+        and settles by your speed/direction (verlet strands, roots locked).
+        Drag IK end handles to pose limbs. 60fps canvas preview.</p>
+      <div class="row">
+        <button id="liveToggle" class="btn">▶ Live test</button>
+        <button id="livePlay" class="btn" disabled>Pause</button>
+      </div>
+      <div class="row">
+        <button id="headShake" class="btn small">Head shake</button>
+        <button id="dashStop" class="btn small">Dash-stop trail</button>
+        <button id="bakeBtn" class="btn small">Bake 3s keyframes</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="idleSway" checked>
+        Idle sway</label>
+      <label class="chk"><input type="checkbox" id="liveDragChar" checked>
+        Dragging canvas moves whole character (live mode)</label>
+      <div id="liveInfo" class="note">Live test off.</div>
+    </section>
+  </aside>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -13,6 +13,12 @@
 #   ./install.sh --zip-file FILE update from a local zip (offline/tests)
 #   ./install.sh --version-url URL      override remote VERSION url
 #
+# The Python backend (amvcharsplit/ + requirements.txt + VERSION) is
+# bundled into <extension>/backend/ and settings.json is written with
+# {toolDir: <extension>/backend, python: <detected or "">}, so the
+# panel never depends on a hand-cloned folder or a guessed Python.
+# ES_CHAR_RIG_PYTHON=/path/to/python forces that interpreter.
+#
 # The panel is unsigned, so After Effects only loads it with
 # PlayerDebugMode=1 (Adobe's developer mode for CEP). The installer asks
 # before setting it. A signed .zxp would not need it.
@@ -24,6 +30,7 @@ VERSION_URL="https://raw.githubusercontent.com/$REPO/main/VERSION"
 ZIP_URL="https://codeload.github.com/$REPO/zip/refs/heads/main"
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 SRC_EXT="$SCRIPT_DIR/../AE/cep-extension"
+SRC_REPO=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 SRC_VERSION_FILE="$SCRIPT_DIR/../VERSION"
 
 MODE="install"; DRY=0; YES=0; DEBUG=1; LINK=0
@@ -74,6 +81,7 @@ detect_ae() {
 if [ -z "$EXT_DIR" ]; then
   EXT_DIR="$HOME/Library/Application Support/Adobe/CEP/extensions"
 fi
+case "$EXT_DIR" in /*) ;; *) EXT_DIR="$(pwd)/$EXT_DIR" ;; esac
 DEST="$EXT_DIR/$EXT_ID"
 BACKUP_ROOT="$(dirname -- "$EXT_DIR")/es-char-rig-backups"
 
@@ -95,6 +103,102 @@ verify_ext() { # $1 = extension dir; fails loudly if manifest is wrong
     echo "ERROR: extension payload incomplete in $1" >&2; exit 1; }
 }
 
+
+# --- Python detection -----------------------------------------------------
+# Sets DETECTED_PYTHON ("" if none), PYTHON_VERSION, PYTHON_DEPS_OK.
+# A candidate must run and be >= 3.9; one that also imports the core
+# deps (numpy, PIL, cv2) wins over an earlier one that does not.
+DETECTED_PYTHON=""; PYTHON_VERSION=""; PYTHON_DEPS_OK=0
+detect_python() {
+  DETECTED_PYTHON=""; PYTHON_VERSION=""; PYTHON_DEPS_OK=0
+  if [ -n "${ES_CHAR_RIG_PYTHON:-}" ]; then
+    cands="$ES_CHAR_RIG_PYTHON"
+  else
+    cands="python3 /opt/homebrew/bin/python3 /usr/local/bin/python3 python /usr/bin/python3"
+  fi
+  seen=" "
+  for cand in $cands; do
+    case "$seen" in *" $cand "*) continue ;; esac
+    seen="$seen$cand "
+    case "$cand" in
+      */*) [ -x "$cand" ] || continue ;;
+      *) command -v "$cand" >/dev/null 2>&1 || continue ;;
+    esac
+    ver=$("$cand" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null) || continue
+    major=${ver%%.*}; minor=${ver##*.}
+    case "$major$minor" in *[!0-9]*) continue ;; esac
+    if [ "$major" -lt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -lt 9 ]; }; then
+      continue
+    fi
+    resolved="$cand"
+    case "$cand" in */*) ;; *) resolved=$(command -v "$cand") ;; esac
+    if "$cand" -c 'import numpy,PIL,cv2' >/dev/null 2>&1; then
+      DETECTED_PYTHON="$resolved"; PYTHON_VERSION="$ver"; PYTHON_DEPS_OK=1
+      return 0
+    fi
+    if [ -z "$DETECTED_PYTHON" ]; then
+      DETECTED_PYTHON="$resolved"; PYTHON_VERSION="$ver"; PYTHON_DEPS_OK=0
+    fi
+  done
+  return 0
+}
+
+# $1 = folder holding requirements.txt (the bundled backend).
+report_python() {
+  if [ -z "$DETECTED_PYTHON" ]; then
+    say "WARNING: no Python 3.9+ found. The panel is installed, but splitting needs Python."
+    say "NEXT STEP: install Python 3.9 or newer (python.org), then run:"
+    say "  python3 -m pip install -r \"$1/requirements.txt\""
+    say "Then open the panel and click 'Fix paths' (Advanced, QA / Export tab)."
+  elif [ "$PYTHON_DEPS_OK" = 1 ]; then
+    say "Python: $DETECTED_PYTHON ($PYTHON_VERSION, numpy/Pillow/opencv OK)"
+  else
+    say "Python: $DETECTED_PYTHON ($PYTHON_VERSION) found, but numpy/Pillow/opencv are missing."
+    say "NEXT STEP: install the backend packages, then click 'Fix paths' in the panel:"
+    say "  \"$DETECTED_PYTHON\" -m pip install -r \"$1/requirements.txt\""
+  fi
+}
+
+json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+# write_settings PRESERVED_FILE_OR_EMPTY TOOL_DIR
+# Other keys in a preserved settings.json survive; toolDir/python are
+# always rewritten to the bundled backend + detected Python.
+write_settings() {
+  merge_py=""
+  for cand in "$DETECTED_PYTHON" python3 python; do
+    [ -n "$cand" ] || continue
+    if command -v "$cand" >/dev/null 2>&1 || [ -x "$cand" ]; then
+      merge_py="$cand"; break
+    fi
+  done
+  if [ -n "$merge_py" ] && "$merge_py" - "$1" "$DEST/settings.json" \
+        "$2" "$DETECTED_PYTHON" <<'PYEOF2'
+import json, sys
+old, dest, tool_dir, python = sys.argv[1:5]
+cfg = {}
+if old:
+    try:
+        with open(old) as fh:
+            loaded = json.load(fh)
+        if isinstance(loaded, dict):
+            cfg = loaded
+    except Exception:
+        cfg = {}
+cfg["toolDir"] = tool_dir
+cfg["python"] = python
+with open(dest, "w") as fh:
+    json.dump(cfg, fh, indent=2)
+    fh.write("\n")
+PYEOF2
+  then
+    return 0
+  fi
+  printf '{\n  "toolDir": "%s",\n  "python": "%s"\n}\n' \
+    "$(json_escape "$2")" "$(json_escape "$DETECTED_PYTHON")" \
+    > "$DEST/settings.json"
+}
+
 backup_current() {
   [ -e "$DEST" ] || return 0
   stamp=$(date +%Y%m%d%H%M%S)
@@ -104,10 +208,19 @@ backup_current() {
   if [ "$DRY" = 1 ]; then say "[dry-run] cp -R $DEST $bk"; else cp -R "$DEST" "$bk"; fi
 }
 
-install_from() { # $1 = source extension dir, $2 = version
+install_from() { # $1 = source extension dir, $2 = version, $3 = repo root (backend source)
   verify_ext "$1"
+  repo_root="$3"
+  if [ ! -f "$repo_root/amvcharsplit/__main__.py" ]; then
+    echo "ERROR: no Python backend at $repo_root/amvcharsplit/__main__.py." >&2
+    echo "The installer bundles the backend from the repo root; run it from a full checkout or a full repo zip, not the panel folder alone." >&2
+    exit 1
+  fi
   say "Installing E's Char Rig v$2 -> $DEST"
-  # preserve user settings across replace
+  detect_python
+  if [ "$LINK" = 1 ]; then tool_dir="$repo_root"; else tool_dir="$DEST/backend"; fi
+  # preserve user settings across replace (other keys survive;
+  # toolDir/python are rewritten by write_settings)
   settings=""
   if [ -f "$DEST/settings.json" ]; then
     settings=$(mktemp); cp "$DEST/settings.json" "$settings"
@@ -116,6 +229,9 @@ install_from() { # $1 = source extension dir, $2 = version
   run mkdir -p "$EXT_DIR"
   if [ "$DRY" = 1 ]; then
     say "[dry-run] replace $DEST with $1 (settings.json preserved)"
+    say "[dry-run] bundle backend $repo_root/amvcharsplit + requirements.txt + VERSION -> $DEST/backend"
+    say "[dry-run] write $DEST/settings.json {toolDir: $tool_dir, python: ${DETECTED_PYTHON:-none found}}"
+    report_python "$tool_dir"
   else
     rm -rf "$DEST"
     if [ "$LINK" = 1 ]; then ln -s "$1" "$DEST"; else cp -R "$1" "$DEST"; fi
@@ -127,12 +243,30 @@ install_from() { # $1 = source extension dir, $2 = version
       sed "s/ExtensionBundleVersion=\"[^\"]*\"/ExtensionBundleVersion=\"$2\"/" \
         "$DEST/CSXS/manifest.xml" > "$DEST/CSXS/manifest.xml.tmp"
       mv "$DEST/CSXS/manifest.xml.tmp" "$DEST/CSXS/manifest.xml"
+      # bundle the Python backend inside the extension so the panel
+      # works without a separate checkout (the old path error)
+      mkdir -p "$DEST/backend"
+      cp -R "$repo_root/amvcharsplit" "$DEST/backend/"
+      find "$DEST/backend" -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
+      [ -f "$repo_root/requirements.txt" ] && cp "$repo_root/requirements.txt" "$DEST/backend/"
+      [ -f "$repo_root/VERSION" ] && cp "$repo_root/VERSION" "$DEST/backend/"
+      if [ ! -f "$DEST/backend/amvcharsplit/__main__.py" ]; then
+        echo "ERROR: backend bundle incomplete: $DEST/backend/amvcharsplit/__main__.py missing after copy." >&2
+        exit 1
+      fi
+      say "Bundled backend: $DEST/backend (amvcharsplit + requirements.txt + VERSION)"
     fi
-    [ -n "$settings" ] && cp "$settings" "$DEST/settings.json"
+    write_settings "$settings" "$tool_dir"
+    say "Wrote $DEST/settings.json (toolDir: $tool_dir, python: ${DETECTED_PYTHON:-none found})"
+    report_python "$tool_dir"
   fi
   [ -n "$settings" ] && rm -f "$settings"
-  [ "$DRY" = 1 ] || verify_ext "$DEST"
-  say "Installed: $DEST (v$2)"
+  if [ "$DRY" = 1 ]; then
+    say "[dry-run] would install: $DEST (v$2)"
+  else
+    verify_ext "$DEST"
+    say "Installed: $DEST (v$2)"
+  fi
 }
 
 set_debug_mode() {
@@ -167,7 +301,7 @@ say "Currently installed: $(installed_version)"
 case "$MODE" in
   install)
     ver=$(tr -d ' \t\r\n' < "$SRC_VERSION_FILE")
-    install_from "$SRC_EXT" "$ver"
+    install_from "$SRC_EXT" "$ver" "$SRC_REPO"
     set_debug_mode
     ;;
   update)
@@ -187,12 +321,21 @@ case "$MODE" in
       [ "$DRY" = 1 ] || fetch "$ZIP_URL" "$zip"
     fi
     if [ "$DRY" = 1 ]; then
-      say "[dry-run] unzip $zip, verify AE/cep-extension, backup + replace $DEST, preserve settings.json"
+      say "[dry-run] unzip $zip, verify AE/cep-extension + amvcharsplit backend, backup + replace $DEST, bundle backend, preserve settings.json"
       exit 0
     fi
     unzip -q "$zip" -d "$tmp/unzipped"
     root=$(find "$tmp/unzipped" -maxdepth 4 -type d -name cep-extension | head -1)
     [ -n "$root" ] || { echo "ERROR: zip has no AE/cep-extension" >&2; exit 1; }
+    # repo zip root holds amvcharsplit/ beside AE/; find the backend
+    # source too, not just the panel
+    repo_root=$(dirname "$(dirname "$root")")
+    if [ ! -f "$repo_root/amvcharsplit/__main__.py" ]; then
+      pkg=$(find "$tmp/unzipped" -maxdepth 4 -type d -name amvcharsplit | head -1)
+      [ -n "$pkg" ] && repo_root=$(dirname "$pkg")
+    fi
+    [ -f "$repo_root/amvcharsplit/__main__.py" ] || {
+      echo "ERROR: zip has no amvcharsplit backend (amvcharsplit/__main__.py); download the full repo zip." >&2; exit 1; }
     if [ "$remote" = "local-zip" ]; then
       vf=$(find "$tmp/unzipped" -maxdepth 4 -name VERSION | head -1)
       remote=$(tr -d ' \t\r\n' < "$vf")
@@ -202,7 +345,7 @@ case "$MODE" in
         say "Already up to date (zip is not newer)."; exit 0
       fi
     fi
-    install_from "$root" "$remote"
+    install_from "$root" "$remote" "$repo_root"
     set_debug_mode
     ;;
   rollback)
@@ -215,6 +358,9 @@ case "$MODE" in
     rm -rf "$DEST"; cp -R "$latest" "$DEST"
     [ -n "$settings" ] && { cp "$settings" "$DEST/settings.json"; rm -f "$settings"; }
     verify_ext "$DEST"
+    if [ ! -f "$DEST/backend/amvcharsplit/__main__.py" ]; then
+      say "WARNING: this backup has no bundled backend ($DEST/backend). Reinstall with the installer, or open the panel and click 'Fix paths'."
+    fi
     say "Rolled back: $DEST (v$(installed_version))"
     ;;
 esac

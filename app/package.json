@@ -1,0 +1,1 @@
+{"description":"E's Char Rig Studio — Photoshop-like character cut/clean/redraw/rig editor (local)","devDependencies":{"electron":"^33.0.0"},"main":"electron-main.js","name":"es-char-rig-studio","scripts":{"serve":"python3 server.py","start":"electron ."},"version":"0.7.0"}

@@ -195,3 +195,39 @@ def test_weapon_rescue_protruding_sword():
     assert out[150, 340]           # sword tip rescued
     assert not out[200, 30]        # building stays out
     assert recs and recs[0]["attach"] == "wrist-l"
+
+
+def test_purge_outside_debris_slab_and_specks():
+    from amvcharsplit.charfind import purge_outside_debris
+    mask = np.zeros((400, 400), bool)
+    mask[50:350, 170:230] = True        # body on skeleton
+    mask[330:400, 0:400] = True         # ground slab (touching)
+    mask[20:26, 20:26] = True           # splatter speck
+    mask[60:120, 320:380] = True        # neighbour fragment
+    named = {"nose": (200, 60), "shoulder-l": (180, 100),
+             "shoulder-r": (220, 100), "hip-l": (185, 200),
+             "hip-r": (215, 200), "ankle-l": (185, 340),
+             "ankle-r": (215, 340), "wrist-l": (160, 190),
+             "wrist-r": (240, 190)}
+    keep, dropped = purge_outside_debris(
+        mask, [150, 40, 250, 360], anchors_named=named)
+    assert keep[200, 200]               # body kept
+    assert not keep[23, 23]             # speck gone
+    assert not keep[90, 350]            # neighbour gone
+    assert dropped > 3000
+
+
+def test_purge_fused_ground_slab_trimmed():
+    from amvcharsplit.charfind import purge_outside_debris
+    mask = np.zeros((400, 400), bool)
+    mask[50:350, 170:230] = True
+    mask[330:400, 0:400] = True         # fused ground slab
+    named = {"nose": (200, 60), "shoulder-l": (180, 100),
+             "shoulder-r": (220, 100), "hip-l": (185, 200),
+             "hip-r": (215, 200), "ankle-l": (185, 340),
+             "ankle-r": (215, 340)}
+    keep, dropped = purge_outside_debris(
+        mask, [150, 40, 250, 360], anchors_named=named)
+    assert keep[200, 200] and keep[345, 200]   # body/feet
+    assert not keep[390, 20] and not keep[390, 380]
+    assert dropped > 5000

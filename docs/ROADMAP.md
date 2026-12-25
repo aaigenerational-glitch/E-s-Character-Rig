@@ -5,19 +5,21 @@ direction). This document is the full record: what the reference video
 showed, what was built, which AI models are used, what else is needed,
 and where it goes next.*
 
-> **Current status (v0.6.0, measured 2026-12-15):** strict per-layer
+> **Current status (v0.7.0, 2026-12-25 front/side/back one-click
+> pipeline; QA baselines measured 2026-12-15):** strict per-layer
 > QA still **FAILs** on all three reference images — schoolgirl 9
 > fail flags, full-body 8, 3-pose sheet 37 (the drops from 10/10 are
 > recorded-absence accounting, not better segmentation). No split has passed
 > strict QA; pieces are still largely cut out rather than cleaned
 > and redrawn to the reference standard, and that stage is the
-> headline gap. Sections 2–5 below are the **historical** build
-> record (v0.1–v0.6, Nov 2026): their layer counts, "0 warnings" and
-> candidate-model lists describe those builds, not today's measured
-> quality. LaMa and MobileSAM, listed as candidates in §3, were
-> adopted in v0.6.0. VERSION stays 0.6.0 until a split passes strict
-> QA with per-layer crop inspection agreeing. See README "Status"
-> and §6 below for the current honest limits.
+> headline gap. v0.7.0 is a feature pipeline (view selector,
+> cut+clean+redraw+auto-rig, installer/updater), AE-unverified —
+> not a QA pass and not polished pieces. Sections 2–5 below are
+> the **historical** build record (v0.1–v0.6, Nov 2026): their
+> layer counts, "0 warnings" and candidate-model lists describe
+> those builds, not today's measured quality. LaMa and MobileSAM,
+> listed as candidates in §3, were adopted in v0.6.0. See README
+> "Status" and §6 below for the current honest limits.
 
 ---
 

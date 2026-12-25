@@ -1,8 +1,10 @@
 # Installing E's Char Rig (CEP panel) into After Effects
 
-The installer copies the CEP panel (`AE/cep-extension/`) into Adobe's
-per-user CEP extensions folder, which every installed After Effects
-version reads:
+The installer copies the CEP panel (`AE/cep-extension/`) **and the
+Python backend** (`amvcharsplit/` + `requirements.txt` + `VERSION`,
+into a `backend/` folder inside the extension) into Adobe's per-user
+CEP extensions folder, which every installed After Effects version
+reads:
 
 - Windows: `%APPDATA%\Adobe\CEP\extensions\com.amvcharsplit.panel\`
 - macOS: `~/Library/Application Support/Adobe/CEP/extensions/com.amvcharsplit.panel/`
@@ -14,6 +16,26 @@ from `VERSION` into the installed copy, and — with your OK — sets
 `PlayerDebugMode=1` for CSXS 9–12. That flag is Adobe's developer mode:
 **the panel is unsigned, so AE will not load it without it.** A signed
 `.zxp` would not need it (see `AE/README.md`).
+
+It also detects Python (Windows: the `py` launcher first, then
+`python`/`python3` and the usual per-user / Program Files installs —
+bare `python3` on Windows is usually the Microsoft Store stub; macOS:
+`python3`, Homebrew and `/usr/local/bin` paths), checks it is 3.9+ and
+can import `numpy`/`PIL`/`cv2`, and writes `settings.json` in the
+extension folder:
+
+```json
+{ "toolDir": "<extension>/backend", "python": "<detected Python>" }
+```
+
+(`python` is `""` when none was found.) If Python or the packages are
+missing, the installer prints the exact next step — install Python
+3.9+, then `python -m pip install -r "<extension>/backend/requirements.txt"`
+— instead of failing silently later in the panel. Set
+`ES_CHAR_RIG_PYTHON=/path/to/python` to force a specific interpreter.
+Other keys already in your `settings.json` are preserved across
+installs/updates; `toolDir`/`python` are rewritten to the bundled
+backend and the detected Python.
 
 ## Windows
 
@@ -38,7 +60,13 @@ cd installer
 ```
 
 Then restart After Effects and open
-**Window > Extensions > AMVCharSplit** (the E's Char Rig panel).
+**Window > Extensions > AMVCharSplit** (the E's Char Rig panel). The
+panel loads `settings.json` on open and auto-checks the paths; blank
+Backend/Python fields mean auto-detect. If anything still looks wrong
+(moved Python, old install), click **Fix paths** (Advanced in the
+QA / Export tab, or beside the status line): it re-finds the bundled
+backend and a working Python, fills the fields, saves `settings.json`,
+and names exactly what is missing if it cannot.
 
 ## Updating
 
@@ -70,8 +98,14 @@ replaced under a running panel.
 
 - Per-user install: no admin rights needed, works for every AE version
   on the machine. The system-wide CEP folder is not touched.
-- The panel drives your local Python backend; set the
-  **AMVCharSplit install folder** and **Python** fields in the panel's
-  Advanced section (QA / Export tab) to this checkout.
+- The panel drives the bundled backend in
+  `<extension>/backend/`; you should not need to set the **Backend
+  folder** / **Python** fields (Advanced, QA / Export tab) by hand —
+  leave them blank for auto-detect or use **Fix paths**. Pointing
+  Backend folder at a dev checkout also works.
+- "The system cannot find the path specified" / "splitter did not
+  finish" from an older install means the panel was pointing at a
+  folder/Python that does not exist (the old `~/AMVCharSplit` +
+  `python3` defaults). Re-run the installer, then **Fix paths**.
 - Uninstall: delete the `com.amvcharsplit.panel` folder from the CEP
   extensions folder above and restart AE.
