@@ -1,0 +1,6 @@
+numpy
+opencv-python
+onnx
+onnxruntime
+Pillow
+huggingface_hub
